@@ -124,6 +124,21 @@ public class MainActivity extends Activity {
         } else {
             web.loadUrl(saved);
         }
+
+        // 首次启动提示授予「所有文件访问」：用于记账备份保存到手机根目录 homehub记账/
+        if (saved != null && !hasStoragePermission() && sp.getString("askedStorage", null) == null) {
+            sp.edit().putString("askedStorage", "1").apply();
+            web.postDelayed(new Runnable() { public void run() { showStorageDialog(); } }, 1200);
+        }
+    }
+
+    private void showStorageDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("开启文件权限")
+                .setMessage("用于把记账备份保存到手机根目录的「homehub记账/日期/」文件夹。\n下一步请在系统页面打开「允许访问所有文件」。")
+                .setPositiveButton("去开启", (d, w) -> requestStoragePermission())
+                .setNegativeButton("以后再说", null)
+                .show();
     }
 
     private boolean hasStoragePermission() {
