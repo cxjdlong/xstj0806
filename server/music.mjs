@@ -2,13 +2,15 @@ import wy from './vendor/musicSdk/wy/index.js'
 import kw from './vendor/musicSdk/kw/index.js'
 import kg from './vendor/musicSdk/kg/index.js'
 import tx from './vendor/musicSdk/tx/index.js'
+import mg from './vendor/musicSdk/mg/index.js'
 
-const LBS = { wy: wy.leaderboard, kw: kw.leaderboard, kg: kg.leaderboard, tx: tx.leaderboard }
+const LBS = { wy: wy.leaderboard, kw: kw.leaderboard, kg: kg.leaderboard, tx: tx.leaderboard, mg: mg.leaderboard }
 export const CHART_SOURCES = [
-  { id: 'wy', name: '网易云' },
-  { id: 'tx', name: 'QQ音乐' },
-  { id: 'kg', name: '酷狗音乐' },
-  { id: 'kw', name: '酷我音乐' },
+  { id: 'wy', name: '小芸音乐' },
+  { id: 'tx', name: '小秋音乐' },
+  { id: 'kg', name: '小枸音乐' },
+  { id: 'kw', name: '小蜗音乐' },
+  { id: 'mg', name: '小蜜音乐' },
 ]
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36'
