@@ -11,6 +11,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.KeyEvent;
@@ -41,6 +42,7 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private ValueCallback<Uri[]> filePathCallback;
+    private PowerManager.WakeLock wakeLock;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -222,18 +224,30 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
-        if (web != null) web.onPause();
+        // 不调用 web.onPause()：让 WebView 里的音乐在后台/锁屏时继续播放
+        try {
+            if (wakeLock == null) {
+                PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+                if (pm != null) {
+                    wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "homehub:playback");
+                    wakeLock.setReferenceCounted(false);
+                }
+            }
+            if (wakeLock != null && !wakeLock.isHeld()) wakeLock.acquire(6 * 60 * 60 * 1000L);
+        } catch (Exception e) { }
         super.onPause();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (Exception e) { }
         if (web != null) web.onResume();
     }
 
     @Override
     protected void onDestroy() {
+        try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (Exception e) { }
         if (filePathCallback != null) { filePathCallback.onReceiveValue(null); filePathCallback = null; }
         if (web != null) web.destroy();
         super.onDestroy();

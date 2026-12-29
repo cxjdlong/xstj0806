@@ -344,8 +344,11 @@ innerFrame.addEventListener('load',()=>{
 (function(){
   const vv=window.visualViewport; if(!vv) return;
   function fit(){
-    const kb=Math.max(0, window.innerHeight - vv.height - (vv.offsetTop||0));
-    document.documentElement.style.setProperty('--kb',(kb>80?Math.round(kb):0)+'px');
+    const ih=window.innerHeight||0, vh=vv.height||0;
+    let kb=ih - vh - (vv.offsetTop||0);
+    const max=Math.round(ih*0.45);
+    if(!(kb>80 && kb<=max)) kb=0;   /* 只接受合理的键盘高度，避免误算成整屏 → 白屏 */
+    document.documentElement.style.setProperty('--kb',Math.round(kb)+'px');
   }
   vv.addEventListener('resize',fit); vv.addEventListener('scroll',fit);
   window.addEventListener('resize',fit); fit();
