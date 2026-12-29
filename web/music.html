@@ -53,12 +53,14 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   background:transparent;color:#5d6979;cursor:pointer;flex:none;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;transition:.15s}
 .ch.on{color:#2563eb;font-weight:800}
-.bsongs{flex:1;min-width:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:0 2px 150px}
+.bsongs{flex:1;min-width:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:0 2px 166px}
 .bsongs::-webkit-scrollbar{display:none}
 .empty{padding:20px 6px;text-align:center;color:#9aa3b2;font-size:12px}
 .srow{display:flex;align-items:center;gap:6px;padding:8px 6px;border-radius:12px;background:rgba(255,255,255,.86);
   margin-bottom:6px;cursor:pointer;box-shadow:0 2px 6px rgba(28,52,97,.05)}
-.srow.playing{box-shadow:inset 0 0 0 1.5px #93c5fd}
+.srow.playing{box-shadow:inset 0 0 0 1.5px #93c5fd;background:#f5f9ff}
+.srow.playing .sm b{color:#2563eb}
+.srow .pl{font-size:9px;color:#2563eb;margin-right:4px;vertical-align:1px}
 .srow .sm{min-width:0;flex:1}
 .srow .sm b{display:block;font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .srow .sm span{display:block;font-size:10.5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -211,7 +213,7 @@ function renderSongs(){
     const isLiked=liked.some(x=>String(x.songmid)===String(t.songmid));
     const playing = curSong && String(curSong.songmid)===String(t.songmid);
     return `<div class="srow${playing?' playing':''}" data-i="${i}">
-      <div class="sm"><b>${esc(t.name)}</b><span>${esc(t.singer)}</span></div>
+      <div class="sm"><b>${playing?'<span class="pl">▶</span>':''}${esc(t.name)}</b><span>${esc(t.singer)}</span></div>
       <button class="lk${isLiked?' on':''}" data-lk="${i}" aria-label="喜欢"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4.6-7 9-7 9z"/></svg></button>
     </div>`;
   }).join('');
@@ -302,12 +304,22 @@ function showRecent(){
 }
 function showQueue(){
   clearQuick(); $('qQueue').classList.add('on'); setTwoCol(true);
-  const q = playList.length ? playList : ((store.get('hh-shell',null)||{}).list||[]);
-  curList=q.slice(); setHead('播放列表');
+  const sh = store.get('hh-shell',null) || {};
+  const q = (playList.length ? playList : (sh.list||[])).slice();
+  curList=q; setHead('播放列表');
   $('chartsCol').querySelectorAll('.ch').forEach(b=>b.classList.remove('on'));
-  $('songsCol').scrollTop=0;
+  /* 同步当前正在播放的歌曲（从壳/上次播放记录） */
+  const now=store.get('hh-play',null);
+  if(now && now.songmid) curSong=now;
   if(!curList.length){ $('songsList').innerHTML='<div class="empty">还没有播放列表</div>'; return; }
   renderSongs();
+  /* 滚动到当前歌曲（与 NAS 播放队列一致） */
+  setTimeout(()=>{
+    const box=$('songsCol'); const el=$('songsList').querySelector('.srow.playing');
+    if(!el) return;
+    const er=el.getBoundingClientRect(), br=box.getBoundingClientRect();
+    box.scrollTop = Math.max(0, box.scrollTop + (er.top-br.top) - box.clientHeight/2 + el.offsetHeight/2);
+  }, 40);
 }
 $('qLiked').onclick=showLiked;
 $('qRecent').onclick=showRecent;

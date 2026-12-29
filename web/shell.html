@@ -13,25 +13,25 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden}
 body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;color:var(--txt);background:#fff}
 #pg{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
 /* 迷你播放条（全局） */
-.mini{position:fixed;left:50%;transform:translateX(-50%);width:min(398px,calc(100% - 28px));bottom:80px;border-radius:18px;
+.mini{position:fixed;left:50%;transform:translateX(-50%);width:min(406px,calc(100% - 24px));bottom:80px;border-radius:20px;
   background:rgba(255,255,255,.97);box-shadow:0 8px 22px rgba(38,66,120,.10), 0 1px 2px rgba(38,66,120,.05);z-index:8;backdrop-filter:blur(12px);
   border:1px solid #eef1f6;overflow:hidden;display:none}
 .mini.show{display:block}
 .mini .prog{height:3px;background:#eef1f6}
 .mini .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#a9c4f8,#7fa3f5)}
-.mini .in{display:flex;align-items:center;gap:10px;padding:8px 12px;height:56px}
-.mini .disc{width:38px;height:38px;border-radius:11px;flex:none;background:linear-gradient(140deg,#eaf0fc,#dfe8fa);
+.mini .in{display:flex;align-items:center;gap:12px;padding:10px 14px;height:68px}
+.mini .disc{width:48px;height:48px;border-radius:13px;flex:none;background:linear-gradient(140deg,#eaf0fc,#dfe8fa);
   display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
 .mini .disc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.mini .disc svg{width:15px;height:15px;fill:#b6c5e0;position:relative;z-index:1}
+.mini .disc svg{width:18px;height:18px;fill:#b6c5e0;position:relative;z-index:1}
 .mini .tt{flex:1;min-width:0;cursor:pointer}
-.mini .tt b{display:block;font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mini .tt span{display:block;font-size:10.5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini .tt b{display:block;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini .tt span{display:block;font-size:11.5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mini .tt span.lr{color:#2f7bff}
 .mini .btns{display:flex;gap:2px;color:#4478e8;align-items:center}
 .mini .btns button{border:0;background:transparent;color:inherit;padding:5px;cursor:pointer;display:flex;align-items:center}
-.mini .btns svg{width:23px;height:23px;fill:currentColor}
-.mini .btns .mode{font-size:13px;font-weight:800;border-radius:8px;padding:3px 6px;background:var(--accent-soft);line-height:1.2}
+.mini .btns svg{width:27px;height:27px;fill:currentColor}
+.mini .btns .mode{font-size:14px;font-weight:800;border-radius:9px;padding:4px 7px;background:var(--accent-soft);line-height:1.2}
 /* 全屏播放器 */
 .sheet{position:fixed;inset:0;z-index:40;background:linear-gradient(180deg,#f4f9ff,#ffffff 55%);display:none;flex-direction:column;
   padding:18px 16px 6px;max-width:430px;margin:0 auto}
@@ -183,6 +183,7 @@ function renderLrc(){
   $('lrcBox').innerHTML=lyricLines.map((l,i)=>`<div class="l" data-i="${i}">${esc(l.s)}</div>`).join('');
   lyricIdx=-1;
 }
+let errHold = 0;   /* 播放失败提示保护期：期间歌词不覆盖错误文案 */
 function tickLyric(){
   if(!lyricLines.length) return;
   const ct=audio.currentTime||0;
@@ -201,8 +202,10 @@ function tickLyric(){
     }
     $('tLrc').textContent = idx>=0 ? lyricLines[idx].s : '';
     const sp=$('miniSinger');
-    if(idx>=0){ sp.textContent=lyricLines[idx].s; sp.classList.add('lr'); }
-    else { sp.textContent=curSong?(curSong.singer||''):''; sp.classList.remove('lr'); }
+    if(Date.now()>=errHold){
+      if(idx>=0){ sp.textContent=lyricLines[idx].s; sp.classList.add('lr'); }
+      else { sp.textContent=curSong?(curSong.singer||''):''; sp.classList.remove('lr'); }
+    }
     bcState();
   }
 }
@@ -288,6 +291,9 @@ async function playIdx(i,seekTo,nc){
   const params=new URLSearchParams({source:s.source||'wy',songmid:s.songmid,name:s.name||'',singer:s.singer||'',interval:s.interval||'',album:s.albumName||'',hash:s.hash||'',strmedia:s.strMediaMid||''});
   if(nc) params.set('nc','1');
   setNow(s);
+  errHold = 0;
+  $('miniSinger').textContent = '正在加载…';
+  $('miniSinger').classList.remove('lr');
   try{
     const r=await fetch('/api/music/url?'+params.toString()).then(r=>r.json());
     if(stamp!==urlStamp) return;
@@ -297,7 +303,10 @@ async function playIdx(i,seekTo,nc){
     await audio.play().catch(()=>{});
     saveState();
   }catch(e){
+    errHold = Date.now() + 6000;
     $('miniSinger').textContent='播放失败：'+(e.message||'');
+    $('miniSinger').classList.remove('lr');
+    if(!nc){ setTimeout(function(){ if(stamp===urlStamp) playIdx(curIdx, 0, true); }, 800); }
   }
 }
 function nextIndex(dir){
@@ -324,6 +333,7 @@ audio.addEventListener('ended',()=>{ nextTrack(true); });
 audio.addEventListener('error',()=>{
   if(!audio.src || !curSong) return;
   if(retryCount<2){ retryCount++; playIdx(curIdx, audio.currentTime||0, true); return; }
+  errHold = Date.now() + 6000;
   $('miniSinger').textContent='播放出错，换下一首试试';
 });
 audio.addEventListener('timeupdate',()=>{
