@@ -28,10 +28,10 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .mini .tt b{display:block;font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mini .tt span{display:block;font-size:10.5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mini .tt span.lr{color:#2f7bff}
-.mini .btns{display:flex;gap:2px;color:var(--accent2);align-items:center}
+.mini .btns{display:flex;gap:0;color:var(--accent2);align-items:center}
 .mini .btns button{border:0;background:transparent;color:inherit;padding:5px;cursor:pointer;display:flex;align-items:center}
-.mini .btns svg{width:19px;height:19px;fill:currentColor}
-.mini .btns .mode{font-size:10.5px;font-weight:700;border-radius:8px;padding:3px 5px;background:var(--accent-soft)}
+.mini .btns svg{width:23px;height:23px;fill:currentColor}
+.mini .btns .mode{font-size:13px;font-weight:800;border-radius:8px;padding:3px 6px;background:var(--accent-soft);line-height:1.2}
 /* 全屏播放器 */
 .sheet{position:fixed;inset:0;z-index:40;background:linear-gradient(180deg,#f4f9ff,#ffffff 55%);display:none;flex-direction:column;
   padding:18px 16px 6px;max-width:430px;margin:0 auto}
@@ -73,6 +73,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     <div class="tt" id="miniOpen"><b id="miniName">-</b><span id="miniSinger">-</span></div>
     <div class="btns">
       <button class="mode" id="btnMode" aria-label="播放模式">循</button>
+      <button id="btnPrev" aria-label="上一首"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM18 6v12l-9-6z"/></svg></button>
       <button id="btnPlay" aria-label="播放"><svg viewBox="0 0 24 24"><path id="playIcon" d="M8 5v14l11-7z"/></svg></button>
       <button id="btnNext" aria-label="下一首"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 6l9 6-9 6z"/></svg></button>
     </div>
@@ -114,6 +115,22 @@ const MODES=['loop','one','shuffle'];
 const MODE_TXT={loop:'循环',one:'单曲',shuffle:'随机'};
 let playList=[],curIdx=-1,curSong=null,mode='loop',lyricLines=[],lyricIdx=-1,pausedByDrama=false,restoreAt=0,urlStamp=0,retryCount=0;
 
+let bc=null;
+try{ bc=new BroadcastChannel('hh-audio'); }catch(e){}
+function bcPost(o){ try{ if(bc) bc.postMessage(o); }catch(e){} }
+function curLyricLine(){ return lyricIdx>=0 && lyricLines[lyricIdx] ? lyricLines[lyricIdx].s : ''; }
+function bcState(){
+  if(!curSong) return;
+  bcPost({type:'state', songmid:curSong.songmid, name:curSong.name||'', singer:curSong.singer||'', img:curSong.img||'',
+    playing:!audio.paused, mode:MODE_TXT[mode], lyric:curLyricLine(), cur:fmt(audio.currentTime||0), dur:fmt(audio.duration||0),
+    pct: audio.duration? (audio.currentTime/audio.duration*100):0 });
+}
+function innerPath(){ try{ return innerFrame.contentWindow.location.pathname || ''; }catch(e){ return ''; } }
+function syncMini(){
+  const p = innerPath();
+  const hide = (p === '/' || p.endsWith('/index.html'));
+  $('mini').classList.toggle('show', !!curSong && !hide);
+}
 function saveState(){
   store.set('hh-shell',{list:playList,idx:curIdx,mode,time:audio.currentTime||0});
 }
@@ -129,7 +146,7 @@ function setModeUI(){
 }
 function cycleMode(){
   mode=MODES[(MODES.indexOf(mode)+1)%MODES.length];
-  setModeUI(); saveState();
+  setModeUI(); saveState(); bcState();
 }
 
 /* ---------- 歌词 ---------- */
@@ -169,6 +186,7 @@ function tickLyric(){
     const sp=$('miniSinger');
     if(idx>=0){ sp.textContent=lyricLines[idx].s; sp.classList.add('lr'); }
     else { sp.textContent=curSong?(curSong.singer||''):''; sp.classList.remove('lr'); }
+    bcState();
   }
 }
 async function loadLyric(s){
@@ -192,6 +210,7 @@ function setNow(s){
   $('sheetSinger').textContent=s.singer||'';
   $('sheetCover').innerHTML=s.img?`<img src="${esc(s.img)}" onerror="this.remove()">`:'';
   store.set('hh-play',{name:s.name,singer:s.singer,img:s.img,songmid:s.songmid,interval:s.interval,source:s.source||'wy',hash:s.hash||''});
+  syncMini(); bcState();
   try{ if(innerFrame.contentWindow) innerFrame.contentWindow.postMessage({type:'hh-now',songmid:s.songmid,name:s.name,singer:s.singer},'*'); }catch(e){}
   loadLyric(s);
 }
@@ -236,8 +255,8 @@ function togglePlay(){
   } else audio.pause();
 }
 
-audio.addEventListener('play',()=>{ setIcons(); pausedByDrama=false; });
-audio.addEventListener('pause',()=>{ setIcons(); saveState(); });
+audio.addEventListener('play',()=>{ setIcons(); pausedByDrama=false; bcState(); });
+audio.addEventListener('pause',()=>{ setIcons(); saveState(); bcState(); });
 audio.addEventListener('ended',()=>{ nextTrack(true); });
 audio.addEventListener('error',()=>{
   if(!audio.src || !curSong) return;
@@ -251,12 +270,14 @@ audio.addEventListener('timeupdate',()=>{
   $('cur').textContent=fmt(audio.currentTime||0);
   $('dur').textContent=fmt(audio.duration||0);
   tickLyric();
+  bcPost({type:'time', cur:fmt(audio.currentTime||0), pct});
   if(Math.random()<0.03) saveState();
 });
 audio.addEventListener('loadedmetadata',()=>{ $('dur').textContent=fmt(audio.duration||0); });
 
 /* ---------- 事件 ---------- */
 $('btnPlay').onclick=togglePlay;
+$('btnPrev').onclick=prevTrack;
 $('btnPlay2').onclick=togglePlay;
 $('btnNext').onclick=()=>nextTrack(false);
 $('btnNext2').onclick=()=>nextTrack(false);
@@ -279,6 +300,8 @@ window.addEventListener('message',e=>{
   } else if(d.type==='hh-toggle'){ togglePlay(); }
   else if(d.type==='hh-next'){ nextTrack(false); }
   else if(d.type==='hh-prev'){ prevTrack(); }
+  else if(d.type==='hh-mode'){ cycleMode(); }
+  else if(d.type==='hh-lyric'){ $('sheet').classList.add('show'); }
   else if(d.type==='hh-stop'){
     pausedByDrama=true; restoreAt=audio.currentTime||0; audio.pause();
   } else if(d.type==='hh-open'){ $('sheet').classList.add('show'); }
@@ -289,6 +312,7 @@ innerFrame.addEventListener('load',()=>{
   let href='';
   try{ href=innerFrame.contentWindow.location.pathname; }catch(e){}
   if(pausedByDrama && !href.includes('drama') && audio.paused && curSong){ pausedByDrama=false; audio.play().catch(()=>{}); }
+  syncMini(); setTimeout(bcState, 300);
 });
 
 /* ---------- 启动：恢复上次会话 ---------- */
