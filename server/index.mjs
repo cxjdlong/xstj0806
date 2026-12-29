@@ -2,7 +2,7 @@ import http from 'http'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import { searchWy, getCharts, getChart } from './music.mjs'
+import { searchWy, getCharts, getChart, CHART_SOURCES } from './music.mjs'
 import { getLx } from './lx.mjs'
 import { getNas } from './nas.mjs'
 
@@ -56,16 +56,22 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, { ok: true, ...data })
     }
 
+    if (p === '/api/music/sources') {
+      return sendJson(res, 200, { ok: true, list: CHART_SOURCES })
+    }
+
     if (p === '/api/music/charts') {
-      const data = await cached('charts', 12 * 60 * 60 * 1000, () => getCharts())
+      const src = (url.searchParams.get('source') || 'wy').toLowerCase()
+      const data = await cached('charts:' + src, 12 * 60 * 60 * 1000, () => getCharts(src))
       return sendJson(res, 200, { ok: true, ...data })
     }
 
     if (p === '/api/music/chart') {
       const id = (url.searchParams.get('id') || '').trim()
+      const src = (url.searchParams.get('source') || 'wy').toLowerCase()
       if (!/^\d+$/.test(id)) return sendJson(res, 400, { ok: false, error: '缺少榜单 id' })
-      const data = await cached('c:' + id, 10 * 60 * 1000, () => getChart(id))
-      return sendJson(res, 200, { ok: true, id, ...data })
+      const data = await cached('c:' + src + ':' + id, 10 * 60 * 1000, () => getChart(id, src))
+      return sendJson(res, 200, { ok: true, id, source: src, ...data })
     }
 
     if (p === '/api/music/url') {
@@ -75,13 +81,14 @@ async function handleApi(req, res, url) {
       const quality = q.get('quality') || '128k'
       if (!songmid) return sendJson(res, 400, { ok: false, error: '缺少 songmid' })
       const lx = getLx()
-      const key = `u:${source}:${songmid}:${quality}`
+      const key = `u:${source}:${songmid}:${quality}:${q.get('hash')||''}`
       const u = await cached(key, 8 * 60 * 1000, () => lx.getMusicUrl({
         source, songmid, quality,
         name: q.get('name') || '',
         singer: q.get('singer') || '',
         interval: q.get('interval') || '',
         albumName: q.get('album') || q.get('albumName') || '',
+        hash: q.get('hash') || '',
       }))
       return sendJson(res, 200, { ok: true, url: u, source, songmid, quality })
     }

@@ -1,4 +1,15 @@
 import wy from './vendor/musicSdk/wy/index.js'
+import kw from './vendor/musicSdk/kw/index.js'
+import kg from './vendor/musicSdk/kg/index.js'
+import tx from './vendor/musicSdk/tx/index.js'
+
+const LBS = { wy: wy.leaderboard, kw: kw.leaderboard, kg: kg.leaderboard, tx: tx.leaderboard }
+export const CHART_SOURCES = [
+  { id: 'wy', name: '网易云' },
+  { id: 'tx', name: 'QQ音乐' },
+  { id: 'kg', name: '酷狗音乐' },
+  { id: 'kw', name: '酷我音乐' },
+]
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36'
 
@@ -51,20 +62,30 @@ const MAIN_CHARTS = [
   '745956260', // 韩语榜
   '5059644681', // 日语榜
 ]
-export async function getCharts() {
-  const { list } = await wy.leaderboard.getBoards()
-  const byId = new Map(list.map(x => [String(x.bangid), x.name]))
-  const preferred = MAIN_CHARTS.filter(id => byId.has(id)).map(id => ({ id, name: byId.get(id) }))
-  const rest = list.filter(x => !MAIN_CHARTS.includes(String(x.bangid))).slice(0, 12)
-    .map(x => ({ id: String(x.bangid), name: x.name }))
-  return { list: preferred.concat(rest) }
+
+export async function getCharts(source = 'wy') {
+  if (!LBS[source]) source = 'wy'
+  const lb = LBS[source]
+  const { list: raw } = await lb.getBoards()
+  let list = (raw || []).map(x => ({ id: String(x.bangid != null ? x.bangid : x.id), name: x.name }))
+  if (source === 'wy') {
+    const byId = new Map(list.map(x => [x.id, x.name]))
+    const preferred = MAIN_CHARTS.filter(id => byId.has(id)).map(id => ({ id, name: byId.get(id) }))
+    const rest = list.filter(x => !MAIN_CHARTS.includes(x.id)).slice(0, 12)
+    list = preferred.concat(rest)
+  }
+  return { source, list }
 }
 
-export async function getChart(bangid) {
-  const r = await wy.leaderboard.getList(String(bangid), 1)
+export async function getChart(bangid, source = 'wy') {
+  if (!LBS[source]) source = 'wy'
+  const lb = LBS[source]
+  const r = await lb.getList(String(bangid), 1)
   const list = (r.list || []).map(s => ({
-    source: 'wy',
+    source: s.source || source,
     songmid: s.songmid,
+    hash: s.hash || '',
+    strMediaMid: s.strMediaMid || '',
     name: s.name || '',
     singer: s.singer || '',
     albumName: s.albumName || '',

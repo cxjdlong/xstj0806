@@ -104,11 +104,11 @@ class LxSource {
     }
   }
 
-  async getMusicUrl({ source = 'wy', songmid, name, singer, interval, albumName, quality = '128k', musicInfo }) {
+  async getMusicUrl({ source = 'wy', songmid, name, singer, interval, albumName, quality = '128k', musicInfo, hash }) {
     if (this.err) throw new Error('音源加载失败: ' + this.err.message)
     const handler = this.handlers.request
     if (!handler) throw new Error('音源未注册 request 处理')
-    const info = musicInfo || { songmid, name, singer, interval, albumName, source, _types: {} }
+    const info = musicInfo || { songmid, name, singer, interval, albumName, source, hash: hash || '', _types: {} }
     const event = { action: 'musicUrl', source, info: { type: quality, musicInfo: info } }
     const url = await handler(event)
     if (typeof url === 'string' && /^https?:\/\//.test(url)) return url
