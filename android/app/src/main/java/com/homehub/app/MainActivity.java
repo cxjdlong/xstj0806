@@ -13,6 +13,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.BitmapFactory;
+import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
@@ -56,6 +57,15 @@ public class MainActivity extends Activity {
 
     private MediaSession mediaSession;
     private NotificationManager notifMgr;
+    private AudioManager audioMgr;
+    private final AudioManager.OnAudioFocusChangeListener afListener = new AudioManager.OnAudioFocusChangeListener() {
+        @Override public void onAudioFocusChange(int focusChange) {
+            // 被其它应用/来电抢占 → 暂停
+            if (focusChange == AudioManager.AUDIOFOCUS_LOSS || focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                jsMedia("pause");
+            }
+        }
+    };
 
     private final BroadcastReceiver mediaBtnReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
@@ -172,6 +182,10 @@ public class MainActivity extends Activity {
                                 .build();
                         mediaSession.setPlaybackState(st);
                         showMediaNotification(title, artist, lyric, playing);
+                        try {
+                            if (playing) audioMgr.requestAudioFocus(afListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+                            else audioMgr.abandonAudioFocus(afListener);
+                        } catch (Exception e) { }
                     } catch (Exception e) { }
                 }});
             }
@@ -219,8 +233,29 @@ public class MainActivity extends Activity {
     }
 
     private void initMedia() {
+        audioMgr = (AudioManager) getSystemService(AUDIO_SERVICE);
         mediaSession = new MediaSession(this, "homehub_playback");
+        mediaSession.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
         mediaSession.setCallback(new MediaSession.Callback() {
+            /** 蓝牙耳机/车载方向盘等媒体按键（上一首/下一首/播放暂停） */
+            @Override public boolean onMediaButtonEvent(Intent i) {
+                try {
+                    android.view.KeyEvent ke = (i != null && i.getExtras() != null)
+                            ? (android.view.KeyEvent) i.getExtras().get(Intent.EXTRA_KEY_EVENT) : null;
+                    if (ke != null && ke.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+                        switch (ke.getKeyCode()) {
+                            case android.view.KeyEvent.KEYCODE_MEDIA_PLAY: jsMedia("play"); return true;
+                            case android.view.KeyEvent.KEYCODE_MEDIA_PAUSE: jsMedia("pause"); return true;
+                            case android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: jsMedia("toggle"); return true;
+                            case android.view.KeyEvent.KEYCODE_HEADSETHOOK: jsMedia("toggle"); return true;
+                            case android.view.KeyEvent.KEYCODE_MEDIA_NEXT: jsMedia("next"); return true;
+                            case android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS: jsMedia("prev"); return true;
+                            case android.view.KeyEvent.KEYCODE_MEDIA_STOP: jsMedia("pause"); return true;
+                        }
+                    }
+                } catch (Exception e) { }
+                return super.onMediaButtonEvent(i);
+            }
             @Override public void onPlay() { jsMedia("play"); }
             @Override public void onPause() { jsMedia("pause"); }
             @Override public void onStop() { jsMedia("pause"); }
@@ -414,6 +449,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        try { if (audioMgr != null) audioMgr.abandonAudioFocus(afListener); } catch (Exception e) { }
         try { unregisterReceiver(mediaBtnReceiver); } catch (Exception e) { }
         try { if (mediaSession != null) { mediaSession.setActive(false); mediaSession.release(); } } catch (Exception e) { }
         try { if (notifMgr != null) notifMgr.cancel(NOTIF_ID); } catch (Exception e) { }
