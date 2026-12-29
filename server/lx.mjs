@@ -117,13 +117,46 @@ class LxSource {
   }
 }
 
-let instance = null
-export function getLx() {
-  if (!instance) {
-    const files = fs.readdirSync(SRC_DIR).filter(f => f.endsWith('.js'))
-    const prefer = files.find(f => f.includes('pdone')) || files[0]
-    instance = new LxSource(prefer)
-    if (instance.err) console.error('[lx] load error:', instance.err.message)
+let pool = null
+function loadPool() {
+  const files = fs.readdirSync(SRC_DIR).filter(f => f.endsWith('.js'))
+  files.sort((a, b) => (Number(b.includes('pdone')) - Number(a.includes('pdone'))) || a.localeCompare(b))
+  pool = []
+  for (const f of files) {
+    const inst = new LxSource(f)
+    if (inst.err) console.error('[lx] load error:', f, inst.err.message)
+    else { pool.push(inst); console.log('[lx] loaded', f, Object.keys(inst.sources || {}).join(',')) }
   }
-  return instance
+  return pool
 }
+
+const withTimeout = (p, ms) => new Promise((resolve, reject) => {
+  const t = setTimeout(() => reject(new Error('timeout')), ms)
+  Promise.resolve(p).then(v => { clearTimeout(t); resolve(v) }, e => { clearTimeout(t); reject(e) })
+})
+
+const engine = {
+  pool() { return pool || loadPool() },
+  async getMusicUrl(args) {
+    const insts = this.pool()
+    const errs = []
+    for (const inst of insts) {
+      const srcs = inst.sources || {}
+      const dec = srcs[args.source]
+      if (dec && dec.actions && !dec.actions.includes('musicUrl')) continue
+      try {
+        const url = await withTimeout(inst.getMusicUrl(args), 22000)
+        if (url) {
+          inst._lastOk = Date.now()
+          console.log('[lx] ok via', inst.file.split('/').pop(), '|', args.source, args.songmid)
+          return url
+        }
+      } catch (e) {
+        errs.push(inst.file.split('/').pop() + '→' + (e && e.message ? String(e.message).slice(0, 120) : e))
+      }
+    }
+    throw new Error('所有音源均失败：' + errs.join(' ｜ '))
+  },
+}
+
+export function getLx() { return engine }

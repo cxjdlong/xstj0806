@@ -138,12 +138,12 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       <input id="searchInput" placeholder="搜索歌曲 / 歌手 / 专辑">
     </div>
     <div class="scroll">
-      <div class="sec"><h2>推荐榜单</h2><small id="chartsHint">网易云 · 实时榜单</small></div>
+      <div class="sec"><h2>推荐榜单</h2><small id="chartsHint">小芸音乐 · 实时榜单</small></div>
       <div class="srctabs" id="srcTabs">
-        <button class="st on" data-src="wy">网易云</button>
-        <button class="st" data-src="tx">QQ音乐</button>
-        <button class="st" data-src="kg">酷狗音乐</button>
-        <button class="st" data-src="kw">酷我音乐</button>
+        <button class="st on" data-src="wy">小芸音乐</button>
+        <button class="st" data-src="tx">小秋音乐</button>
+        <button class="st" data-src="kg">小枸音乐</button>
+        <button class="st" data-src="kw">小蜗音乐</button>
       </div>
       <div class="cgrid" id="chartsRow"></div>
 
@@ -217,7 +217,7 @@ function toast(msg){
 
 /* ---------- 状态 ---------- */
 let charts=[], curList=[], curIdx=-1, curSong=null, chartsSrc='wy';
-const SRC_NAMES={wy:'网易云',tx:'QQ音乐',kg:'酷狗音乐',kw:'酷我音乐'};
+const SRC_NAMES={wy:'小芸音乐',tx:'小秋音乐',kg:'小枸音乐',kw:'小蜗音乐'};
 let liked=store.get('hh-liked',[]);
 let recent=store.get('hh-recent',[]);
 let playList=[];
