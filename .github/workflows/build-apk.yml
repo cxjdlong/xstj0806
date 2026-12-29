@@ -83,3 +83,21 @@ jobs:
           name: homehub-apk
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Publish APK (release apk-latest)
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -e
+          APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -1)
+          curl -sS -X DELETE -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$REPO/releases/tags/apk-latest" || true
+          git push -d origin refs/tags/apk-latest 2>/dev/null || true
+          RESP=$(curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" \
+            -d "{\"tag_name\":\"apk-latest\",\"name\":\"homeHub APK (latest)\",\"body\":\"auto build ${GITHUB_SHA}\"}" \
+            "https://api.github.com/repos/$REPO/releases")
+          UP=$(echo "$RESP" | python3 -c "import sys,json;print(json.load(sys.stdin)['upload_url'].split('{')[0])")
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/vnd.android.package-archive" \
+            --data-binary @"$APK" "$UP?name=homehub.apk"
+          echo "released homehub.apk"

@@ -235,7 +235,7 @@ async function loadCharts(){
     const r=await fetch('/api/music/charts').then(r=>r.json());
     if(!r.ok) throw new Error(r.error||'加载失败');
     charts=r.list||[];
-    $('chartsRow').innerHTML = charts.slice(0,10).map((c,i)=>`
+    $('chartsRow').innerHTML = charts.map((c,i)=>`
       <div class="pl" data-id="${c.id}">
         <div class="cv" style="background:${GRADS[i%GRADS.length]}"><span>${esc(c.name)}</span></div>
         <div class="nm">${esc(c.name)}</div><div class="ct">点击查看</div>
