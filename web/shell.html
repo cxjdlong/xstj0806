@@ -112,7 +112,7 @@ const store={
 const audio=$('audio');
 const MODES=['loop','one','shuffle'];
 const MODE_TXT={loop:'循环',one:'单曲',shuffle:'随机'};
-let playList=[],curIdx=-1,curSong=null,mode='loop',lyricLines=[],lyricIdx=-1,pausedByDrama=false,restoreAt=0,urlStamp=0;
+let playList=[],curIdx=-1,curSong=null,mode='loop',lyricLines=[],lyricIdx=-1,pausedByDrama=false,restoreAt=0,urlStamp=0,retryCount=0;
 
 function saveState(){
   store.set('hh-shell',{list:playList,idx:curIdx,mode,time:audio.currentTime||0});
@@ -197,12 +197,14 @@ function setNow(s){
 }
 
 /* ---------- 播放 ---------- */
-async function playIdx(i,seekTo){
+async function playIdx(i,seekTo,nc){
   if(!playList.length) return;
+  if(!nc) retryCount=0;
   curIdx=(i%playList.length+playList.length)%playList.length;
   const s=playList[curIdx];
   const stamp=++urlStamp;
-  const params=new URLSearchParams({source:s.source||'wy',songmid:s.songmid,name:s.name||'',singer:s.singer||'',interval:s.interval||'',album:s.albumName||'',hash:s.hash||''});
+  const params=new URLSearchParams({source:s.source||'wy',songmid:s.songmid,name:s.name||'',singer:s.singer||'',interval:s.interval||'',album:s.albumName||'',hash:s.hash||'',strmedia:s.strMediaMid||''});
+  if(nc) params.set('nc','1');
   setNow(s);
   try{
     const r=await fetch('/api/music/url?'+params.toString()).then(r=>r.json());
@@ -237,7 +239,11 @@ function togglePlay(){
 audio.addEventListener('play',()=>{ setIcons(); pausedByDrama=false; });
 audio.addEventListener('pause',()=>{ setIcons(); saveState(); });
 audio.addEventListener('ended',()=>{ nextTrack(true); });
-audio.addEventListener('error',()=>{ if(audio.src && curSong) $('miniSinger').textContent='播放出错'; });
+audio.addEventListener('error',()=>{
+  if(!audio.src || !curSong) return;
+  if(retryCount<2){ retryCount++; playIdx(curIdx, audio.currentTime||0, true); return; }
+  $('miniSinger').textContent='播放出错，换下一首试试';
+});
 audio.addEventListener('timeupdate',()=>{
   const pct=audio.duration?audio.currentTime/audio.duration*100:0;
   $('miniProg').style.width=pct+'%';

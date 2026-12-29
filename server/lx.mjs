@@ -126,11 +126,11 @@ class LxSource {
     }
   }
 
-  async getMusicUrl({ source = 'wy', songmid, name, singer, interval, albumName, quality = '128k', musicInfo, hash }) {
+  async getMusicUrl({ source = 'wy', songmid, name, singer, interval, albumName, quality = '128k', musicInfo, hash, strMediaMid, albumId }) {
     if (this.err) throw new Error('音源加载失败: ' + this.err.message)
     const handler = this.handlers.request
     if (!handler) throw new Error('音源未注册 request 处理')
-    const info = musicInfo || { songmid, name, singer, interval, albumName, source, hash: hash || '', _types: {} }
+    const info = musicInfo || { songmid, name, singer, interval, albumName, source, hash: hash || '', strMediaMid: strMediaMid || '', albumId: albumId || '', _types: {} }
     const event = { action: 'musicUrl', source, info: { type: quality, musicInfo: info } }
     const url = await handler.call(this.sandbox, event)
     if (typeof url === 'string' && /^https?:\/\//.test(url)) return url
@@ -163,24 +163,75 @@ const withTimeout = (p, ms) => new Promise((resolve, reject) => {
   Promise.resolve(p).then(v => { clearTimeout(t); resolve(v) }, e => { clearTimeout(t); reject(e) })
 })
 
+// 播放前快速校验直链真的可用（Range 探测；排除 html/json 报错页）
+async function quickCheck(url) {
+  try {
+    const ctrl = new AbortController()
+    const t = setTimeout(() => ctrl.abort(), 4500)
+    const r = await fetch(url, { method: 'GET', headers: { Range: 'bytes=0-1' }, signal: ctrl.signal })
+    clearTimeout(t)
+    if (!(r.ok || r.status === 206)) return false
+    const ct = (r.headers.get('content-type') || '').toLowerCase()
+    if (ct.includes('html') || ct.includes('json') || ct.includes('text/')) return false
+    try { if (r.body) r.body.cancel() } catch (_) {}
+    return true
+  } catch (e) { return false }
+}
+
+const AGG = 'http://183.66.27.22:48006/index.php'
+const AGG_SRC = { wy: 'wy', kw: 'kw', kg: 'kg', mg: 'migu', tx: 'tx' }
+async function aggUrl(args) {
+  const src = AGG_SRC[args.source]
+  if (!src) throw new Error('聚合接口不支持 ' + args.source)
+  const id = args.source === 'kg' ? (args.hash || args.songmid)
+    : args.source === 'tx' ? (args.strMediaMid || args.songmid)
+    : args.songmid
+  if (!id) throw new Error('缺少 id')
+  const ctrl = new AbortController()
+  const t = setTimeout(() => ctrl.abort(), 8000)
+  const r = await fetch(`${AGG}?source=${src}&songId=${encodeURIComponent(id)}&quality=${encodeURIComponent(args.quality || '128k')}`, { signal: ctrl.signal })
+  clearTimeout(t)
+  const d = await r.json().catch(() => null)
+  if (d && Number(d.code) === 200 && d.url) return d.url
+  throw new Error('聚合: ' + String((d && (d.message || d.msg)) || ('HTTP ' + r.status)).slice(0, 80))
+}
+
+const cooldown = new Map()
+
 const engine = {
   pool() { return pool || loadPool() },
+  // 逐个尝试（按上一次成功的 js 优先）；失败的 js 对该平台冷却 60s，避免每次重新踩雷
   async getMusicUrl(args) {
-    const insts = this.pool()
+    // 1) 先走直连聚合接口（快，~0.3s；与星海同一上游）
+    try {
+      const u = await aggUrl(args)
+      if (u && await quickCheck(u)) {
+        console.log('[lx] ok via agg |', args.source, args.songmid)
+        return u
+      }
+    } catch (e) { /* 落到 js 池 */ }
+    const insts = this.pool().slice().sort((a, b) => (b._lastOk || 0) - (a._lastOk || 0))
+    const now = Date.now()
     const errs = []
+    const deadline = now + 25000
     for (const inst of insts) {
+      const name = inst.file.split('/').pop()
+      const key = name + ':' + args.source
       const srcs = inst.sources || {}
       const dec = srcs[args.source]
       if (dec && dec.actions && !dec.actions.includes('musicUrl')) continue
+      if ((cooldown.get(key) || 0) > now) { errs.push(name + '→冷却中'); continue }
+      if (Date.now() > deadline) { errs.push(name + '→超时跳过'); break }
       try {
-        const url = await withTimeout(inst.getMusicUrl(args), 22000)
-        if (url) {
-          inst._lastOk = Date.now()
-          console.log('[lx] ok via', inst.file.split('/').pop(), '|', args.source, args.songmid)
-          return url
-        }
+        const url = await withTimeout(inst.getMusicUrl(args), 9000)
+        if (!url) throw new Error('未返回链接')
+        if (!(await quickCheck(url))) throw new Error('直链不可用')
+        inst._lastOk = Date.now()
+        console.log('[lx] ok via', name, '|', args.source, args.songmid)
+        return url
       } catch (e) {
-        errs.push(inst.file.split('/').pop() + '→' + (e && e.message ? String(e.message).slice(0, 120) : e))
+        cooldown.set(key, Date.now() + 60000)
+        errs.push(name + '→' + String(e && e.message ? e.message : e).slice(0, 120))
       }
     }
     throw new Error('所有音源均失败：' + errs.join(' ｜ '))

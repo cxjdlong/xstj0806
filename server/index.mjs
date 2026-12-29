@@ -84,15 +84,19 @@ async function handleApi(req, res, url) {
       const quality = q.get('quality') || '128k'
       if (!songmid) return sendJson(res, 400, { ok: false, error: '缺少 songmid' })
       const lx = getLx()
+      const nc = q.get('nc') || ''
       const key = `u:${source}:${songmid}:${quality}:${q.get('hash')||''}`
-      const u = await cached(key, 8 * 60 * 1000, () => lx.getMusicUrl({
+      const args = {
         source, songmid, quality,
         name: q.get('name') || '',
         singer: q.get('singer') || '',
         interval: q.get('interval') || '',
         albumName: q.get('album') || q.get('albumName') || '',
         hash: q.get('hash') || '',
-      }))
+        strMediaMid: q.get('strmedia') || '',
+        albumId: q.get('albumid') || '',
+      }
+      const u = nc ? await lx.getMusicUrl(args) : await cached(key, 3 * 60 * 1000, () => lx.getMusicUrl(args))
       return sendJson(res, 200, { ok: true, url: u, source, songmid, quality })
     }
 
