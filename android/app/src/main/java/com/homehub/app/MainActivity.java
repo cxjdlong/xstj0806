@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
 
     private MediaSession mediaSession;
     private NotificationManager notifMgr;
+    private boolean playbackServiceStarted = false;
     private AudioManager audioMgr;
     private final AudioManager.OnAudioFocusChangeListener afListener = new AudioManager.OnAudioFocusChangeListener() {
         @Override public void onAudioFocusChange(int focusChange) {
@@ -195,6 +196,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(new Runnable() { public void run() {
                     try {
                         if (notifMgr != null) notifMgr.cancel(NOTIF_ID);
+                        stopPlaybackService();
                         if (mediaSession != null) {
                             mediaSession.setPlaybackState(new PlaybackState.Builder()
                                     .setState(PlaybackState.STATE_STOPPED, 0, 0).build());
@@ -230,6 +232,21 @@ public class MainActivity extends Activity {
                 .setPositiveButton("去开启", (d, w) -> requestStoragePermission())
                 .setNegativeButton("以后再说", null)
                 .show();
+    }
+
+    /** 播放时启动前台服务（mediaPlayback），后台/锁屏不被冻结 */
+    private void ensurePlaybackService() {
+        if (playbackServiceStarted) return;
+        try {
+            Intent si = new Intent(this, PlaybackService.class);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(si); else startService(si);
+            playbackServiceStarted = true;
+        } catch (Exception e) { }
+    }
+
+    private void stopPlaybackService() {
+        try { stopService(new Intent(this, PlaybackService.class)); } catch (Exception e) { }
+        playbackServiceStarted = false;
     }
 
     private void initMedia() {
@@ -324,7 +341,10 @@ public class MainActivity extends Activity {
             b.setStyle(new Notification.MediaStyle()
                     .setMediaSession(mediaSession.getSessionToken())
                     .setShowActionsInCompactView(0, 1, 2));
-            notifMgr.notify(NOTIF_ID, b.build());
+            Notification n = b.build();
+            notifMgr.notify(NOTIF_ID, n);
+            PlaybackService.sNotif = n;
+            if (playing) ensurePlaybackService();
         } catch (Exception e) { }
     }
 
@@ -453,6 +473,7 @@ public class MainActivity extends Activity {
         try { unregisterReceiver(mediaBtnReceiver); } catch (Exception e) { }
         try { if (mediaSession != null) { mediaSession.setActive(false); mediaSession.release(); } } catch (Exception e) { }
         try { if (notifMgr != null) notifMgr.cancel(NOTIF_ID); } catch (Exception e) { }
+        stopPlaybackService();
         try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (Exception e) { }
         if (filePathCallback != null) { filePathCallback.onReceiveValue(null); filePathCallback = null; }
         if (web != null) web.destroy();
