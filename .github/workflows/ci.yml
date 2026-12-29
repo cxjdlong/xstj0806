@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Node syntax check
+        run: |
+          node --check server/index.mjs
+          node --check server/music.mjs
+          node --check server/lx.mjs
+          node --check server/nas.mjs
+      - name: Docker build
+        run: docker build -t homehub:ci .

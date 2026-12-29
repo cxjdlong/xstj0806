@@ -1,0 +1,183 @@
+package com.homehub.app;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.KeyEvent;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.EditText;
+import android.widget.Toast;
+
+/**
+ * homeHub · 安卓 WebView 壳
+ * 默认加载 http://192.168.10.10:19020 ，服务器地址可在设置里改（首次启动/加载失败/菜单键）。
+ */
+public class MainActivity extends Activity {
+
+    private static final String PREFS = "homehub_prefs";
+    private static final String KEY_SERVER = "server";
+    private static final String DEFAULT_SERVER = "http://192.168.10.10:19020";
+    private static final int FILECHOOSER_RESULTCODE = 1;
+
+    private WebView web;
+    private ValueCallback<Uri[]> filePathCallback;
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        web = new WebView(this);
+        setContentView(web);
+
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setLoadWithOverviewMode(true);
+        s.setUseWideViewPort(true);
+        s.setSupportZoom(false);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(true);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
+                Toast.makeText(MainActivity.this, "加载失败：" + description, Toast.LENGTH_SHORT).show();
+                showServerDialog();
+            }
+        });
+
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView wv, ValueCallback<Uri[]> callback,
+                                             FileChooserParams params) {
+                filePathCallback = callback;
+                Intent i = params.createIntent();
+                try {
+                    startActivityForResult(i, FILECHOOSER_RESULTCODE);
+                } catch (Exception e) {
+                    filePathCallback = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+
+        web.addJavascriptInterface(new Object() {
+            @android.webkit.JavascriptInterface
+            public void openSettings() {
+                runOnUiThread(new Runnable() { public void run() { showServerDialog(); } });
+            }
+        }, "HomeHubNative");
+
+        web.setBackgroundColor(0xFFF6F9FF);
+
+        SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String saved = sp.getString(KEY_SERVER, null);
+        if (saved == null) {
+            showServerDialog();
+        } else {
+            web.loadUrl(saved);
+        }
+    }
+
+    private void loadServer(String url) {
+        if (url == null) return;
+        url = url.trim();
+        if (url.isEmpty()) return;
+        if (!url.startsWith("http://") && !url.startsWith("https://")) url = "http://" + url;
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_SERVER, url).apply();
+        web.loadUrl(url);
+    }
+
+    private void showServerDialog() {
+        SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+        final EditText et = new EditText(this);
+        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        et.setText(sp.getString(KEY_SERVER, DEFAULT_SERVER));
+        et.setSelection(et.getText().length());
+        new AlertDialog.Builder(this)
+                .setTitle("homeHub 服务器地址")
+                .setView(et)
+                .setPositiveButton("连接", (d, w) -> loadServer(et.getText().toString()))
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        menu.add(0, 1, 0, "设置服务器地址");
+        menu.add(0, 2, 1, "刷新");
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == 1) { showServerDialog(); return true; }
+        if (item.getItemId() == 2) { web.reload(); return true; }
+        return super.onOptionsItemSelected(item);
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_MENU) { showServerDialog(); return true; }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == FILECHOOSER_RESULTCODE) {
+            if (filePathCallback != null) {
+                Uri[] result = null;
+                if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+                    result = new Uri[]{data.getData()};
+                }
+                filePathCallback.onReceiveValue(result);
+                filePathCallback = null;
+            }
+        } else {
+            super.onActivityResult(requestCode, resultCode, data);
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web != null && web.canGoBack()) {
+            web.goBack();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        if (web != null) web.onPause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (web != null) web.onResume();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (filePathCallback != null) { filePathCallback.onReceiveValue(null); filePathCallback = null; }
+        if (web != null) web.destroy();
+        super.onDestroy();
+    }
+}

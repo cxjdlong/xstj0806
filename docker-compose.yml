@@ -1,0 +1,20 @@
+services:
+  homehub:
+    container_name: homehub
+    build: .
+    image: homehub:latest
+    restart: unless-stopped
+    ports:
+      - "19020:19020"
+    environment:
+      - PORT=19020
+      - HOST_ROOT=/host
+      - TZ=Asia/Shanghai
+    volumes:
+      - /:/host:ro
+    read_only: false
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"

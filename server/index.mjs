@@ -1,0 +1,141 @@
+import http from 'http'
+import fs from 'fs'
+import path from 'path'
+import { fileURLToPath } from 'url'
+import { searchWy, getCharts, getChart } from './music.mjs'
+import { getLx } from './lx.mjs'
+import { getNas } from './nas.mjs'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const WEB = path.join(__dirname, '..', 'web')
+const PORT = Number(process.env.PORT || 19020)
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json',
+}
+
+const cache = new Map()
+function cached(key, ttl, fn) {
+  const now = Date.now()
+  const hit = cache.get(key)
+  if (hit && now - hit.t < ttl) return hit.p
+  const p = fn().catch(err => { cache.delete(key); throw err })
+  cache.set(key, { t: now, p })
+  return p
+}
+
+function sendJson(res, code, data) {
+  const body = JSON.stringify(data)
+  res.writeHead(code, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body),
+    'Cache-Control': 'no-store',
+    'Access-Control-Allow-Origin': '*',
+  })
+  res.end(body)
+}
+
+async function handleApi(req, res, url) {
+  const p = url.pathname
+  try {
+    if (p === '/api/health') return sendJson(res, 200, { ok: true, ts: Date.now() })
+
+    if (p === '/api/music/search') {
+      const kw = (url.searchParams.get('kw') || '').trim()
+      const limit = Math.min(50, Number(url.searchParams.get('limit')) || 30)
+      if (!kw) return sendJson(res, 400, { ok: false, error: '缺少 kw' })
+      const data = await cached('s:' + kw + ':' + limit, 5 * 60 * 1000, () => searchWy(kw, limit))
+      return sendJson(res, 200, { ok: true, ...data })
+    }
+
+    if (p === '/api/music/charts') {
+      const data = await cached('charts', 12 * 60 * 60 * 1000, () => getCharts())
+      return sendJson(res, 200, { ok: true, ...data })
+    }
+
+    if (p === '/api/music/chart') {
+      const id = (url.searchParams.get('id') || '').trim()
+      if (!/^\d+$/.test(id)) return sendJson(res, 400, { ok: false, error: '缺少榜单 id' })
+      const data = await cached('c:' + id, 10 * 60 * 1000, () => getChart(id))
+      return sendJson(res, 200, { ok: true, id, ...data })
+    }
+
+    if (p === '/api/music/url') {
+      const q = url.searchParams
+      const source = (q.get('source') || 'wy').toLowerCase()
+      const songmid = q.get('songmid') || q.get('id') || ''
+      const quality = q.get('quality') || '128k'
+      if (!songmid) return sendJson(res, 400, { ok: false, error: '缺少 songmid' })
+      const lx = getLx()
+      const key = `u:${source}:${songmid}:${quality}`
+      const u = await cached(key, 8 * 60 * 1000, () => lx.getMusicUrl({
+        source, songmid, quality,
+        name: q.get('name') || '',
+        singer: q.get('singer') || '',
+        interval: q.get('interval') || '',
+        albumName: q.get('album') || q.get('albumName') || '',
+      }))
+      return sendJson(res, 200, { ok: true, url: u, source, songmid, quality })
+    }
+
+    if (p === '/api/nas') {
+      return sendJson(res, 200, { ok: true, ...getNas() })
+    }
+
+    return sendJson(res, 404, { ok: false, error: '接口不存在' })
+  } catch (e) {
+    console.error('[api]', p, e && e.message)
+    return sendJson(res, 502, { ok: false, error: (e && e.message) || '请求失败' })
+  }
+}
+
+function serveStatic(res, pathname) {
+  let rel = pathname === '/' ? '/index.html' : pathname
+  try { rel = decodeURIComponent(rel) } catch (e) {}
+  const full = path.normalize(path.join(WEB, rel))
+  if (!full.startsWith(WEB)) { res.writeHead(403); return res.end('forbidden') }
+  fs.readFile(full, (err, buf) => {
+    if (err) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
+      return res.end('not found')
+    }
+    const ext = path.extname(full).toLowerCase()
+    res.writeHead(200, {
+      'Content-Type': MIME[ext] || 'application/octet-stream',
+      'Content-Length': buf.length,
+      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=300',
+    })
+    res.end(buf)
+  })
+}
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://localhost')
+  if (url.pathname.startsWith('/api/')) {
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type',
+      })
+      return res.end()
+    }
+    handleApi(req, res, url)
+    return
+  }
+  serveStatic(res, url.pathname)
+})
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`homeHub server listening on :${PORT}`)
+  // 预热音源
+  try { getLx() } catch (e) { console.error(e) }
+})
