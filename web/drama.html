@@ -232,6 +232,7 @@ async function playEpisode(i, dir){
   [...$('#eps').children].forEach((b,k)=>b.classList.toggle('on', k===i));
   const ep = eps[i];
   $('#player').hidden = false;
+  if (window.parent !== window) window.parent.postMessage({ type: 'hh-stop' }, '*');
   $('#pTitle').textContent = `${detail.title||''} · ${ep.name||('第'+(i+1)+'集')}`;
   const tk = ++playToken;
   try{

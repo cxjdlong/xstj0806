@@ -36,11 +36,13 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .sec small{margin-left:auto;font-size:11px;color:var(--sub)}
 .hrow{display:flex;gap:10px;overflow-x:auto;padding:0 4px 4px;scrollbar-width:none}
 .hrow::-webkit-scrollbar{display:none}
-.srctabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:0 4px 10px}
-.st{border:0;border-radius:999px;padding:7px 2px;font-size:12px;text-align:center;white-space:nowrap;min-width:0;font-weight:600;background:#fff;color:#6b7688;box-shadow:0 2px 8px rgba(28,52,97,.06);cursor:pointer;flex:none}
-.st.on{background:linear-gradient(150deg,#4f9bff,#2563eb);color:#fff}
-.cgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:0 4px 4px}
-.cgrid .pl{width:auto;min-width:0;background:#fff;border-radius:12px;padding:9px 5px;min-height:42px;display:flex;align-items:center;justify-content:center;text-align:center;box-shadow:0 2px 8px rgba(28,52,97,.05)}
+.srcwrap{display:flex;gap:8px;padding:0 4px 4px;align-items:flex-start}
+.srctabs{display:flex;flex-direction:column;gap:6px;width:76px;flex:none}
+.st{border:0;border-radius:12px;padding:10px 5px;font-size:11.5px;font-weight:700;text-align:center;width:100%;white-space:nowrap;
+  background:#fff;color:#6b7688;box-shadow:0 2px 8px rgba(28,52,97,.06);cursor:pointer}
+.st.on{background:linear-gradient(150deg,#4f9bff,#2563eb);color:#fff;box-shadow:0 6px 14px rgba(37,99,235,.3)}
+.cgrid{flex:1;min-width:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0}
+.cgrid .pl{width:auto;min-width:0;background:#fff;border-radius:12px;padding:9px 4px;min-height:42px;display:flex;align-items:center;justify-content:center;text-align:center;box-shadow:0 2px 8px rgba(28,52,97,.05)}
 .cgrid .pl .nm{font-size:11px;font-weight:700;margin:0;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal}
 .pl{flex:none;width:118px;cursor:pointer}
 .pl .cv{width:118px;height:118px;border-radius:18px;position:relative;overflow:hidden;
@@ -138,14 +140,16 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     </div>
     <div class="scroll">
       <div class="sec"><h2>推荐榜单</h2><small id="chartsHint">小芸音乐 · 实时榜单</small></div>
-      <div class="srctabs" id="srcTabs">
-        <button class="st on" data-src="wy">小芸音乐</button>
-        <button class="st" data-src="tx">小秋音乐</button>
-        <button class="st" data-src="kg">小枸音乐</button>
-        <button class="st" data-src="kw">小蜗音乐</button>
-      <button class="st" data-src="mg">小蜜音乐</button>
+      <div class="srcwrap">
+        <div class="srctabs" id="srcTabs">
+          <button class="st on" data-src="wy">小芸音乐</button>
+          <button class="st" data-src="tx">小秋音乐</button>
+          <button class="st" data-src="kg">小枸音乐</button>
+          <button class="st" data-src="kw">小蜗音乐</button>
+          <button class="st" data-src="mg">小蜜音乐</button>
+        </div>
+        <div class="cgrid" id="chartsRow"></div>
       </div>
-      <div class="cgrid" id="chartsRow"></div>
 
       <div class="sec" style="margin-top:16px"><h2>我的歌单</h2><small id="plCount"></small></div>
       <div class="rows" id="myLists"></div>
@@ -223,6 +227,12 @@ let recent=store.get('hh-recent',[]);
 let playList=[];
 
 const audio=$('audio');
+const inShell = (window.parent !== window);
+const shellPost = m => { if(inShell) window.parent.postMessage(m,'*'); };
+if(inShell) window.addEventListener('message', e=>{
+  const d=e.data||{};
+  if(d.type==='hh-now'){ curSong={songmid:d.songmid,name:d.name,singer:d.singer}; renderList(); }
+});
 try{
   const bc=new BroadcastChannel('hh-audio');
   bc.onmessage=()=>{};
@@ -349,6 +359,14 @@ function toggleLike(song){
 async function playQueue(list,idx){
   if(!list||!list.length) return;
   playList=list; curIdx=Math.max(0,Math.min(list.length-1,idx));
+  if(inShell){
+    shellPost({type:'hh-play', list:playList, idx:curIdx});
+    curSong=playList[curIdx];
+    recent=[curSong,...recent.filter(x=>String(x.songmid)!==String(curSong.songmid))].slice(0,30);
+    store.set('hh-recent',recent);
+    renderList(); renderRecent();
+    return;
+  }
   await playIndex(curIdx);
 }
 async function playIndex(i){
@@ -376,6 +394,7 @@ async function playIndex(i){
 }
 function hideToast(){ $('toast').classList.remove('show'); }
 function onMeta(s){
+  if(inShell){ $('mini').style.display='none'; return; }
   $('mini').style.display='block';
   $('miniName').textContent=s.name||'';
   $('miniSinger').textContent=s.singer||'';
@@ -420,9 +439,9 @@ $('songs').addEventListener('click',e=>{
 });
 $('btnPlayAll').onclick=()=>{ if(curList.length) playQueue(curList,0); else toast('列表为空'); };
 $('btnBack').onclick=showHome;
-$('btnPlay').onclick=()=>{ if(!curSong){toast('先选一首歌');return;} if(audio.paused){audio.play().catch(()=>{});}else audio.pause(); };
-$('btnPrev').onclick=()=>{ if(playList.length) playIndex(curIdx-1); };
-$('btnNext').onclick=()=>{ if(playList.length) playIndex(curIdx+1); };
+$('btnPlay').onclick=()=>{ if(inShell){ shellPost({type:'hh-toggle'}); return; } if(!curSong){toast('先选一首歌');return;} if(audio.paused){audio.play().catch(()=>{});}else audio.pause(); };
+$('btnPrev').onclick=()=>{ if(inShell){ shellPost({type:'hh-prev'}); return; } if(playList.length) playIndex(curIdx-1); };
+$('btnNext').onclick=()=>{ if(inShell){ shellPost({type:'hh-next'}); return; } if(playList.length) playIndex(curIdx+1); };
 $('btnReload').onclick=()=>{ loadCharts().then(renderMyLists); renderRecent(); };
 $('searchInput').addEventListener('input',e=>{
   const v=e.target.value;

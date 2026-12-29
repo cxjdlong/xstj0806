@@ -3,7 +3,7 @@ import { Readable } from 'stream'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import { searchWy, getCharts, getChart, CHART_SOURCES } from './music.mjs'
+import { searchWy, getCharts, getChart, getLyric, CHART_SOURCES } from './music.mjs'
 import { getLx } from './lx.mjs'
 import { getNas } from './nas.mjs'
 
@@ -96,6 +96,17 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, { ok: true, url: u, source, songmid, quality })
     }
 
+    if (p === '/api/music/lyric') {
+      const q = url.searchParams
+      const data = await cached('l:' + (q.get('source') || 'wy') + ':' + (q.get('songmid') || '') + ':' + (q.get('name') || ''), 12 * 60 * 60 * 1000, () => getLyric({
+        source: (q.get('source') || 'wy').toLowerCase(),
+        songmid: q.get('songmid') || '',
+        name: q.get('name') || '',
+        singer: q.get('singer') || '',
+      }))
+      return sendJson(res, 200, { ok: true, ...data })
+    }
+
     if (p.startsWith('/api/drama/')) {
       const rest = p.slice('/api/drama'.length)
       const target = DRAMA_BASE + '/api' + rest + (url.search || '')
@@ -131,7 +142,7 @@ async function handleApi(req, res, url) {
 }
 
 function serveStatic(res, pathname) {
-  let rel = pathname === '/' ? '/index.html' : pathname
+  let rel = pathname === '/' ? '/shell.html' : pathname
   try { rel = decodeURIComponent(rel) } catch (e) {}
   const full = path.normalize(path.join(WEB, rel))
   if (!full.startsWith(WEB)) { res.writeHead(403); return res.end('forbidden') }

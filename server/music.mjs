@@ -97,3 +97,19 @@ export async function getChart(bangid, source = 'wy') {
   }))
   return { list, total: list.length }
 }
+
+
+export async function getLyric({ source = 'wy', songmid = '', name = '', singer = '' }) {
+  let id = songmid
+  if (source !== 'wy') {
+    try {
+      const r = await searchWy(((name || '') + ' ' + (singer || '')).trim(), 1)
+      id = (r.list && r.list[0] && r.list[0].songmid) || ''
+    } catch (e) { id = '' }
+  }
+  if (!id) return { lyric: '' }
+  const url = `https://music.163.com/api/song/lyric?id=${encodeURIComponent(id)}&lv=-1&kv=-1&tv=-1`
+  const res = await fetch(url, { headers: { 'User-Agent': UA, Referer: 'https://music.163.com/' } })
+  const d = await res.json()
+  return { lyric: (d && d.lrc && d.lrc.lyric) || '' }
+}
