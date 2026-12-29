@@ -157,6 +157,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .amt.err input{color:#e5534b}
 .amt.err input::placeholder{color:#f0a5a0}
 .amt.shake{animation:amtshake .28s}
+.chips.shake{animation:amtshake .28s}
 /* 月份选择弹层 */
 .yr-row{display:flex;align-items:center;justify-content:center;gap:18px;margin:8px 0 14px}
 .yr-row b{font-size:16px;font-weight:700;min-width:86px;text-align:center}
@@ -282,7 +283,7 @@ let db=load();
 
 let curMonth=new Date();
 let curType='expense';
-let curCat='餐饮';
+let curCat='';
 let curAcc=db.accounts[0].id;
 let curKw='';
 
@@ -319,7 +320,7 @@ function catsOf(kind){ return [...new Set(db.cats.filter(c=>c.kind===kind).map(c
 /* ---------- 记账表单 ---------- */
 function renderChips(){
   const cats=catsOf(curType);
-  if(!cats.includes(curCat)) curCat=cats[0]||'其他';
+  if(curCat && !cats.includes(curCat)) curCat='';
   if(!db.accounts.some(a=>a.id===curAcc)) curAcc=db.accounts[0].id;
   $('catChips').innerHTML=cats.map(n=>`<button class="chip${n===curCat?' on':''}" data-cat="${escapeHtml(n)}"><i style="background:${catColor(n,curType)}"></i>${escapeHtml(n)}</button>`).join('');
   $('accChips').innerHTML=db.accounts.map(a=>`<button class="chip${a.id===curAcc?' on':''}" data-acc="${a.id}">${escapeHtml(a.name)}</button>`).join('');
@@ -434,7 +435,7 @@ function openEditItem(id){
     <div class="sheet-btns"><button class="del-btn" id="eDel">删除</button><button class="save-btn" id="eSave">保存</button></div>`;
   const draw=()=>{
     const cats=catsOf(eType);
-    if(!cats.includes(eCat)) eCat=cats[0]||'其他';
+    if(eCat && !cats.includes(eCat)) eCat='';
     $('eCats').innerHTML=cats.map(n=>`<button class="chip${n===eCat?' on':''}" data-cat="${escapeHtml(n)}"><i style="background:${catColor(n,eType)}"></i>${escapeHtml(n)}</button>`).join('');
     $('eAccs').innerHTML=db.accounts.map(a=>`<button class="chip${a.id===eAcc?' on':''}" data-acc="${a.id}">${escapeHtml(a.name)}</button>`).join('');
   };
@@ -451,6 +452,7 @@ function openEditItem(id){
   $('eSave').onclick=()=>{
     const amt=parseFloat($('eAmt').value);
     if(!amt||amt<=0){ warnAmt('eAmt','#shBody .amt'); return; }
+    if(!eCat){ warnCat('#eCats'); return; }
     it.type=eType; it.amount=Math.round(amt*100)/100; it.category=eCat; it.accountId=eAcc; it.note=$('eNote').value.trim();
     const tsv=$('eTs').value; if(tsv){ const t=new Date(tsv).getTime(); if(t) it.ts=t; }
     save(db); closeSheet(); renderAll(); toast('已保存修改');
@@ -618,7 +620,7 @@ document.querySelectorAll('.type-tabs button').forEach(b=>{
   b.addEventListener('click',()=>{
     curType=b.dataset.type;
     document.querySelectorAll('.type-tabs button').forEach(x=>x.classList.toggle('on',x===b));
-    curCat=curType==='income'?(catsOf('income')[0]||'工资'):(catsOf('expense')[0]||'餐饮');
+    curCat='';
     renderChips();
   });
 });
@@ -629,9 +631,15 @@ function warnAmt(inputId,boxSel){
   const inp=$(inputId); if(inp){ inp.focus(); }
 }
 $('amtInput').addEventListener('input',()=>{ const b=document.querySelector('#addCard .amt'); if(b) b.classList.remove('err'); });
+function warnCat(boxSel){
+  toast('请选择分类');
+  const box=document.querySelector(boxSel);
+  if(box){ box.classList.add('shake'); setTimeout(()=>box.classList.remove('shake'),300); }
+}
 $('saveBtn').addEventListener('click',()=>{
   const amt=parseFloat($('amtInput').value);
   if(!amt||amt<=0){ warnAmt('amtInput','#addCard .amt'); return; }
+  if(!curCat){ warnCat('#catChips'); return; }
   db.items.unshift({
     id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),
     type:curType, amount:Math.round(amt*100)/100, category:curCat, accountId:curAcc,
