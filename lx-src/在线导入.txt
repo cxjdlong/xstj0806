@@ -1,0 +1,13 @@
+音源1，由GDSTUDIO提供：
+https://gh-proxy.com/https://raw.githubusercontent.com/wzh15802/lxmusic/refs/heads/main/GD%E9%9F%B3%E4%B9%90%E5%8F%B0-v1.0.0.js
+ 复制
+音源2，由洛雪科技 独家音源提供：
+https://gh-proxy.com/https://raw.githubusercontent.com/wzh15802/lxmusic/refs/heads/main/%5B%E7%8B%AC%E5%AE%B6%E9%9F%B3%E6%BA%90%5D%20v4.0.js
+ 复制
+音源3，聚合API接口 (by lerd)：
+https://gh-proxy.com/https://github.com/wzh15802/lxmusic/raw/refs/heads/main/%E8%81%9A%E5%90%88API%E6%8E%A5%E5%8F%A3.js
+ 复制
+音源4，长青SVIP音源
+https://gh-proxy.com/https://github.com/wzh15802/lxmusic/blob/main/%E9%95%BF%E9%9D%92SVIP%E9%9F%B3%E6%BA%90v1.1.1%EF%BC%88%E6%94%AF%E6%8C%81%E6%97%A0%E6%8D%9F%EF%BC%89.js
+ 复制
+音源及说明

@@ -2,7 +2,7 @@
   "schema": 1,
   "applied": [],
   "lastCheck": {
-    "at": 1798504218846,
+    "at": 1798525889201,
     "latest": {
       "version": "0.22.0",
       "available": true,
@@ -12,6 +12,7 @@
       "htmlUrl": "https://github.com/kid941005/hongguo-web/releases/tag/v0.22.0",
       "tag": "v0.22.0",
       "sha256": "252a34864888dc37dc5a6f8af93c38c6e1abf43fe0551fa4986ba0e0847cb1d2"
-    }
+    },
+    "error": "下载失败：fetch failed；网页线路也失败：下载失败：fetch failed"
   }
 }
