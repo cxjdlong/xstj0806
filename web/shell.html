@@ -13,22 +13,22 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden}
 body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;color:var(--txt);background:#fff}
 #pg{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
 /* 迷你播放条（全局） */
-.mini{position:fixed;left:50%;transform:translateX(-50%);width:min(406px,calc(100% - 24px));bottom:78px;border-radius:16px;
-  background:rgba(255,255,255,.96);box-shadow:0 10px 24px rgba(30,60,120,.16);z-index:8;backdrop-filter:blur(10px);
-  border:1px solid var(--line);overflow:hidden;display:none}
+.mini{position:fixed;left:50%;transform:translateX(-50%);width:min(398px,calc(100% - 28px));bottom:80px;border-radius:18px;
+  background:rgba(255,255,255,.97);box-shadow:0 8px 22px rgba(38,66,120,.10), 0 1px 2px rgba(38,66,120,.05);z-index:8;backdrop-filter:blur(12px);
+  border:1px solid #eef1f6;overflow:hidden;display:none}
 .mini.show{display:block}
-.mini .prog{height:3px;background:#edf0f5}
-.mini .prog i{display:block;height:100%;width:0;background:var(--grad)}
+.mini .prog{height:3px;background:#eef1f6}
+.mini .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#a9c4f8,#7fa3f5)}
 .mini .in{display:flex;align-items:center;gap:10px;padding:8px 12px;height:56px}
-.mini .disc{width:36px;height:36px;border-radius:50%;flex:none;background:radial-gradient(circle at 50% 50%,#3a3f4d 0 22%,#151922 23% 100%);
+.mini .disc{width:38px;height:38px;border-radius:11px;flex:none;background:linear-gradient(140deg,#eaf0fc,#dfe8fa);
   display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
-.mini .disc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.85}
-.mini .disc svg{width:12px;height:12px;fill:#fff;position:relative;z-index:1}
+.mini .disc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.mini .disc svg{width:15px;height:15px;fill:#b6c5e0;position:relative;z-index:1}
 .mini .tt{flex:1;min-width:0;cursor:pointer}
 .mini .tt b{display:block;font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mini .tt span{display:block;font-size:10.5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mini .tt span.lr{color:#2f7bff}
-.mini .btns{display:flex;gap:0;color:var(--accent2);align-items:center}
+.mini .btns{display:flex;gap:2px;color:#4478e8;align-items:center}
 .mini .btns button{border:0;background:transparent;color:inherit;padding:5px;cursor:pointer;display:flex;align-items:center}
 .mini .btns svg{width:23px;height:23px;fill:currentColor}
 .mini .btns .mode{font-size:13px;font-weight:800;border-radius:8px;padding:3px 6px;background:var(--accent-soft);line-height:1.2}
@@ -61,6 +61,8 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   box-shadow:0 10px 22px rgba(37,99,235,.4)}
 .sheet .ctl .play svg{width:24px;height:24px}
 .sheet .ctl .mode{font-size:12px;font-weight:700;border-radius:10px;background:var(--accent-soft);padding:6px 8px}
+:root{--kb:0px}
+#pg{inset:0 0 auto 0;height:calc(100% - var(--kb,0px))}
 </style>
 </head>
 <body>
@@ -121,15 +123,23 @@ function bcPost(o){ try{ if(bc) bc.postMessage(o); }catch(e){} }
 function curLyricLine(){ return lyricIdx>=0 && lyricLines[lyricIdx] ? lyricLines[lyricIdx].s : ''; }
 function bcState(){
   if(!curSong) return;
-  bcPost({type:'state', songmid:curSong.songmid, name:curSong.name||'', singer:curSong.singer||'', img:curSong.img||'',
+  bcPost({type:'state', songmid:curSong.songmid, source:curSong.source||'wy', name:curSong.name||'', singer:curSong.singer||'', img:curSong.img||'',
     playing:!audio.paused, mode:MODE_TXT[mode], lyric:curLyricLine(), cur:fmt(audio.currentTime||0), dur:fmt(audio.duration||0),
     pct: audio.duration? (audio.currentTime/audio.duration*100):0 });
 }
 function innerPath(){ try{ return innerFrame.contentWindow.location.pathname || ''; }catch(e){ return ''; } }
 function syncMini(){
   const p = innerPath();
-  const hide = (p === '/' || p.endsWith('/index.html'));
-  $('mini').classList.toggle('show', !!curSong && !hide);
+  const hide = (p === '' || p === '/' || p.endsWith('/index.html'));
+  const isMusic = p.endsWith('/music.html');
+  const show = isMusic && !hide;
+  $('mini').classList.toggle('show', show);
+  if(show && !curSong){
+    $('miniName').textContent='未在播放';
+    const sp=$('miniSinger'); sp.textContent='点一首歌开始播放'; sp.classList.remove('lr');
+    $('miniDisc').innerHTML='<svg viewBox="0 0 24 24"><path d="M13 4v10.2a3 3 0 1 1-2-2.8V6l7-1.5V3z"/></svg>';
+    $('miniProg').style.width='0%';
+  }
 }
 function saveState(){
   store.set('hh-shell',{list:playList,idx:curIdx,mode,time:audio.currentTime||0});
@@ -181,7 +191,12 @@ function tickLyric(){
     const box=$('lrcBox');
     box.querySelectorAll('.l.on').forEach(x=>x.classList.remove('on'));
     const el=box.querySelector('.l[data-i="'+idx+'"]');
-    if(el){ el.classList.add('on'); el.scrollIntoView({block:'center',behavior:'smooth'}); }
+    if(el){
+      el.classList.add('on');
+      const br=box.getBoundingClientRect(), er=el.getBoundingClientRect();
+      const to = box.scrollTop + (er.top - br.top) - box.clientHeight/2 + el.offsetHeight/2;
+      box.scrollTop = Math.max(0,to);
+    }
     $('tLrc').textContent = idx>=0 ? lyricLines[idx].s : '';
     const sp=$('miniSinger');
     if(idx>=0){ sp.textContent=lyricLines[idx].s; sp.classList.add('lr'); }
@@ -202,7 +217,6 @@ async function loadLyric(s){
 /* ---------- 展示 ---------- */
 function setNow(s){
   curSong=s;
-  $('mini').classList.add('show');
   $('miniName').textContent=s.name||'';
   const sp=$('miniSinger'); sp.textContent=s.singer||''; sp.classList.remove('lr');
   $('miniDisc').innerHTML=(s.img?`<img src="${esc(s.img)}" onerror="this.remove()">`:'')+'<svg viewBox="0 0 24 24"><path d="M13 4v10.2a3 3 0 1 1-2-2.8V6l7-1.5V3z"/></svg>';
@@ -312,7 +326,7 @@ innerFrame.addEventListener('load',()=>{
   let href='';
   try{ href=innerFrame.contentWindow.location.pathname; }catch(e){}
   if(pausedByDrama && !href.includes('drama') && audio.paused && curSong){ pausedByDrama=false; audio.play().catch(()=>{}); }
-  syncMini(); setTimeout(bcState, 300);
+  syncMini(); setTimeout(syncMini, 400); setTimeout(syncMini, 1000); setTimeout(bcState, 300);
 });
 
 /* ---------- 启动：恢复上次会话 ---------- */
@@ -325,6 +339,16 @@ innerFrame.addEventListener('load',()=>{
     if(playList[curIdx]) setNow(playList[curIdx]);
   }
   setModeUI(); setIcons();
+})();
+/* 软键盘适配：外层视口变矮时同步收缩 iframe，避免输入框被键盘遮住 */
+(function(){
+  const vv=window.visualViewport; if(!vv) return;
+  function fit(){
+    const kb=Math.max(0, window.innerHeight - vv.height - (vv.offsetTop||0));
+    document.documentElement.style.setProperty('--kb',(kb>80?Math.round(kb):0)+'px');
+  }
+  vv.addEventListener('resize',fit); vv.addEventListener('scroll',fit);
+  window.addEventListener('resize',fit); fit();
 })();
 </script>
 </body>

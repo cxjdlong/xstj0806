@@ -5,8 +5,13 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.Settings;
 import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.Menu;
@@ -19,6 +24,9 @@ import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.Toast;
 
+import java.io.File;
+import java.io.FileOutputStream;
+
 /**
  * homeHub · 安卓 WebView 壳
  * 默认加载 http://192.168.10.10:19020 ，服务器地址可在设置里改（首次启动/加载失败/菜单键）。
@@ -29,6 +37,7 @@ public class MainActivity extends Activity {
     private static final String KEY_SERVER = "server";
     private static final String DEFAULT_SERVER = "http://192.168.10.10:19020";
     private static final int FILECHOOSER_RESULTCODE = 1;
+    private static final int REQ_WRITE = 2;
 
     private WebView web;
     private ValueCallback<Uri[]> filePathCallback;
@@ -81,6 +90,27 @@ public class MainActivity extends Activity {
             public void openSettings() {
                 runOnUiThread(new Runnable() { public void run() { showServerDialog(); } });
             }
+
+            /** 保存备份文件到 手机根目录/<folder>/<dateDir>/<fileName>（如 homehub记账/20261229/xxx.json） */
+            @android.webkit.JavascriptInterface
+            public String saveBackup(String folder, String dateDir, String fileName, String content) {
+                try {
+                    if (!hasStoragePermission()) {
+                        runOnUiThread(new Runnable() { public void run() { requestStoragePermission(); } });
+                        return "NEED_PERM";
+                    }
+                    File dir = new File(Environment.getExternalStorageDirectory(), folder + File.separator + dateDir);
+                    if (!dir.exists() && !dir.mkdirs()) return "ERR:无法创建目录 " + dir.getAbsolutePath();
+                    File f = new File(dir, fileName);
+                    FileOutputStream fos = new FileOutputStream(f);
+                    fos.write(content.getBytes("UTF-8"));
+                    fos.flush();
+                    fos.close();
+                    return "OK:" + f.getAbsolutePath();
+                } catch (Exception e) {
+                    return "ERR:" + e.getMessage();
+                }
+            }
         }, "HomeHubNative");
 
         web.setBackgroundColor(0xFFF6F9FF);
@@ -91,6 +121,26 @@ public class MainActivity extends Activity {
             showServerDialog();
         } else {
             web.loadUrl(saved);
+        }
+    }
+
+    private boolean hasStoragePermission() {
+        if (Build.VERSION.SDK_INT >= 30) return Environment.isExternalStorageManager();
+        return checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** 申请「所有文件访问」(Android 11+) 或写外存权限(旧版) */
+    private void requestStoragePermission() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                Intent i = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:" + getPackageName()));
+                startActivity(i);
+            } catch (Exception e) {
+                try { startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)); } catch (Exception e2) { }
+            }
+        } else {
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_WRITE);
         }
     }
 

@@ -29,21 +29,31 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .search svg{width:16px;height:16px;stroke:#9aa3b2;fill:none;stroke-width:2;stroke-linecap:round;flex:none}
 .search input{flex:1;border:0;outline:0;background:transparent;font-size:13px;color:var(--txt);min-width:0}
 .search input::placeholder{color:#9aa3b2}
+.quick{display:flex;gap:7px;margin:0 2px 10px;flex:none}
+.qp{flex:1;min-width:0;border:0;border-radius:14px;padding:8px 3px;font-size:11px;font-weight:600;color:#5d6979;
+  background:linear-gradient(180deg,#ffffff,#f7faff);box-shadow:0 2px 8px rgba(28,52,97,.06), inset 0 0 0 1px #eef2f9;
+  cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:.15s}
+.qp svg{width:15px;height:15px;stroke:#9aa9bf;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.qp:active{transform:scale(.97)}
+.qp.on{color:#2563eb;background:#e8f1ff;box-shadow:inset 0 0 0 1.2px #b6d0fb}
+.qp.on svg{stroke:#2563eb}
+#qLiked.on svg{fill:#2563eb}
 
 /* 三栏：源 | 榜单 | 歌曲 */
 .browse{flex:1;min-height:0;display:flex;gap:8px;padding:0 2px 150px}
-.bsrc{width:62px;flex:none;display:flex;flex-direction:column;gap:6px;overflow-y:auto;scrollbar-width:none}
+.bsrc{width:62px;flex:none;display:flex;flex-direction:column;gap:2px;overflow-y:auto;scrollbar-width:none;padding-top:2px}
 .bsrc::-webkit-scrollbar{display:none}
-.st{border:0;border-radius:11px;padding:10px 2px;font-size:11px;font-weight:700;text-align:center;
-  background:#fff;color:#6b7688;box-shadow:0 2px 8px rgba(28,52,97,.06);cursor:pointer;flex:none}
-.st.on{background:linear-gradient(150deg,#4f9bff,#2563eb);color:#fff;box-shadow:0 6px 14px rgba(37,99,235,.3)}
-.bcharts{width:86px;flex:none;display:flex;flex-direction:column;gap:6px;overflow-y:auto;scrollbar-width:none}
+.st{border:0;border-radius:8px;padding:11px 1px;font-size:11.5px;font-weight:600;text-align:center;line-height:1.25;
+  background:transparent;color:#90a0b6;cursor:pointer;flex:none;transition:.15s}
+.st.on{color:#2563eb;font-weight:800}
+.bcharts{width:88px;flex:none;display:flex;flex-direction:column;gap:1px;overflow-y:auto;scrollbar-width:none;
+  padding:2px 0 0 8px;border-left:1px solid #edf0f5}
 .bcharts::-webkit-scrollbar{display:none}
-.ch{border:0;border-radius:11px;padding:9px 4px;font-size:11px;font-weight:600;text-align:center;line-height:1.25;
-  background:#fff;color:#5d6979;box-shadow:0 2px 8px rgba(28,52,97,.05);cursor:pointer;flex:none;
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.ch.on{background:#e8f1ff;color:#1d4ed8;font-weight:700;box-shadow:inset 0 0 0 1.5px #93c5fd}
-.bsongs{flex:1;min-width:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:0 2px 130px}
+.ch{border:0;border-radius:8px;padding:8px 2px;font-size:12.5px;font-weight:600;text-align:left;line-height:1.3;
+  background:transparent;color:#5d6979;cursor:pointer;flex:none;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;transition:.15s}
+.ch.on{color:#2563eb;font-weight:800}
+.bsongs{flex:1;min-width:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:0 2px 150px}
 .bsongs::-webkit-scrollbar{display:none}
 .empty{padding:20px 6px;text-align:center;color:#9aa3b2;font-size:12px}
 .srow{display:flex;align-items:center;gap:6px;padding:8px 6px;border-radius:12px;background:rgba(255,255,255,.86);
@@ -56,6 +66,13 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .srow .lk svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9}
 .srow .lk.on{color:#ef4444}
 .srow .lk.on svg{fill:#ef4444;stroke:#ef4444}
+.lhead{display:flex;align-items:center;gap:6px;padding:3px 4px 8px;position:sticky;top:0;z-index:2;
+  background:linear-gradient(180deg,#fff 78%,rgba(255,255,255,0))}
+.lhead b{font-size:13px;font-weight:700;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lhead .lplay{flex:none;border:0;border-radius:999px;padding:6px 10px 6px 8px;font-size:11px;font-weight:700;color:#fff;
+  background:linear-gradient(150deg,#4f9bff,#2563eb);box-shadow:0 4px 10px rgba(37,99,235,.26);cursor:pointer;
+  display:flex;align-items:center;gap:3px}
+.lhead .lplay svg{width:11px;height:11px;fill:currentColor}
 .toast{position:absolute;left:50%;bottom:150px;transform:translateX(-50%) translateY(6px);background:rgba(28,36,51,.86);
   color:#fff;font-size:12px;padding:8px 14px;border-radius:999px;opacity:0;pointer-events:none;transition:.2s;z-index:30;max-width:80%;text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
@@ -84,16 +101,28 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     <input id="searchInput" placeholder="搜索歌曲 / 歌手 / 专辑">
   </div>
 
+  <div class="quick" id="quickRow">
+    <button class="qp" id="qLiked"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4.6-7 9-7 9z"/></svg>我的收藏</button>
+    <button class="qp" id="qRecent"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>最近播放</button>
+    <button class="qp" id="qQueue"><svg viewBox="0 0 24 24"><path d="M4 7h11M4 12h11M4 17h7"/><path d="M17 14l4 2.5-4 2.5z"/></svg>播放列表</button>
+  </div>
+
   <div class="browse">
     <div class="bsrc" id="srcTabs">
-      <button class="st on" data-src="wy">小芸音乐</button>
+      <button class="st on" data-src="wy">小云音乐</button>
       <button class="st" data-src="tx">小秋音乐</button>
       <button class="st" data-src="kg">小枸音乐</button>
       <button class="st" data-src="kw">小蜗音乐</button>
       <button class="st" data-src="mg">小蜜音乐</button>
     </div>
     <div class="bcharts" id="chartsCol"><div class="empty">加载中…</div></div>
-    <div class="bsongs" id="songsCol"><div class="empty">选个榜单看看</div></div>
+    <div class="bsongs" id="songsCol">
+      <div class="lhead" id="listHead" style="display:none">
+        <b id="lhName">榜单</b>
+        <button class="lplay" id="lhPlay"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>播放</button>
+      </div>
+      <div id="songsList"><div class="empty">选个榜单看看</div></div>
+    </div>
   </div>
 
   <div class="toast" id="toast"></div>
@@ -125,7 +154,7 @@ const shellPost = m => { if(inShell) window.parent.postMessage(m,'*'); };
 const audio=$('audio');
 
 let charts=[], curList=[], curIdx=-1, curSong=null, chartsSrc='wy', curChartId=null;
-const SRC_NAMES={wy:'小芸音乐',tx:'小秋音乐',kg:'小枸音乐',kw:'小蜗音乐',mg:'小蜜音乐'};
+const SRC_NAMES={wy:'小云音乐',tx:'小秋音乐',kg:'小枸音乐',kw:'小蜗音乐',mg:'小蜜音乐'};
 let liked=store.get('hh-liked',[]);
 let recent=store.get('hh-recent',[]);
 let playList=[];
@@ -151,27 +180,34 @@ async function loadCharts(src){
     $('chartsCol').innerHTML='<div class="empty">榜单加载失败</div>';
   }
 }
+function setHead(title){
+  const h=$('listHead');
+  h.style.display = title ? 'flex' : 'none';
+  if(title) $('lhName').textContent=title;
+}
 function selectChart(id){
-  curChartId=id;
+  curChartId=id; clearQuick(); setTwoCol(false);
+  const c=charts.find(x=>String(x.id)===String(id));
+  setHead(c?c.name:'榜单');
   $('chartsCol').querySelectorAll('.ch').forEach(b=>b.classList.toggle('on', b.dataset.id==id));
   openChart(id);
 }
 async function openChart(id){
-  $('songsCol').innerHTML='<div class="empty">加载中…</div>';
+  $('songsList').innerHTML='<div class="empty">加载中…</div>';
   try{
     const r=await fetch('/api/music/chart?id='+encodeURIComponent(id)+'&source='+encodeURIComponent(chartsSrc)).then(r=>r.json());
     if(!r.ok) throw new Error(r.error||'加载失败');
     curList=r.list||[];
     renderSongs();
   }catch(e){
-    curList=[]; $('songsCol').innerHTML='<div class="empty">加载失败：'+esc(e.message)+'</div>';
+    curList=[]; $('songsList').innerHTML='<div class="empty">加载失败：'+esc(e.message)+'</div>';
   }
 }
 
 /* ---------- 歌曲（右栏） ---------- */
 function renderSongs(){
-  if(!curList.length){ $('songsCol').innerHTML='<div class="empty">暂无歌曲</div>'; return; }
-  $('songsCol').innerHTML = curList.map((t,i)=>{
+  if(!curList.length){ $('songsList').innerHTML='<div class="empty">暂无歌曲</div>'; return; }
+  $('songsList').innerHTML = curList.map((t,i)=>{
     const isLiked=liked.some(x=>String(x.songmid)===String(t.songmid));
     const playing = curSong && String(curSong.songmid)===String(t.songmid);
     return `<div class="srow${playing?' playing':''}" data-i="${i}">
@@ -186,14 +222,16 @@ let searchTimer=null;
 async function doSearch(kw){
   if(!kw.trim()) return;
   $('chartsCol').querySelectorAll('.ch').forEach(b=>b.classList.remove('on'));
-  $('songsCol').innerHTML='<div class="empty">搜索中…</div>';
+  clearQuick();
+  setHead('搜索：'+kw.trim());
+  $('songsList').innerHTML='<div class="empty">搜索中…</div>';
   try{
     const r=await fetch('/api/music/search?kw='+encodeURIComponent(kw)+'&limit=30').then(r=>r.json());
     if(!r.ok) throw new Error(r.error||'搜索失败');
     curList=r.list||[];
     renderSongs();
   }catch(e){
-    curList=[]; $('songsCol').innerHTML='<div class="empty">搜索失败：'+esc(e.message)+'</div>';
+    curList=[]; $('songsList').innerHTML='<div class="empty">搜索失败：'+esc(e.message)+'</div>';
   }
 }
 
@@ -244,12 +282,43 @@ $('songsCol').addEventListener('click',e=>{
   const row=e.target.closest('.srow');
   if(row) playQueue(curList, Number(row.dataset.i));
 });
+function clearQuick(){ $('quickRow').querySelectorAll('.qp').forEach(b=>b.classList.remove('on')); }
+/* 我的收藏/最近播放/播放列表：隐藏榜单列，变成 音源栏 + 歌曲列表 两栏 */
+function setTwoCol(on){
+  const c=document.querySelector('.bcharts');
+  c.style.display = on ? 'none' : '';
+}
+function showLiked(){
+  clearQuick(); $('qLiked').classList.add('on'); setTwoCol(true);
+  curList=liked.slice(); setHead('我的收藏');
+  $('chartsCol').querySelectorAll('.ch').forEach(b=>b.classList.remove('on'));
+  $('songsCol').scrollTop=0; renderSongs();
+}
+function showRecent(){
+  clearQuick(); $('qRecent').classList.add('on'); setTwoCol(true);
+  curList=recent.slice(); setHead('最近播放');
+  $('chartsCol').querySelectorAll('.ch').forEach(b=>b.classList.remove('on'));
+  $('songsCol').scrollTop=0; renderSongs();
+}
+function showQueue(){
+  clearQuick(); $('qQueue').classList.add('on'); setTwoCol(true);
+  const q = playList.length ? playList : ((store.get('hh-shell',null)||{}).list||[]);
+  curList=q.slice(); setHead('播放列表');
+  $('chartsCol').querySelectorAll('.ch').forEach(b=>b.classList.remove('on'));
+  $('songsCol').scrollTop=0;
+  if(!curList.length){ $('songsList').innerHTML='<div class="empty">还没有播放列表</div>'; return; }
+  renderSongs();
+}
+$('qLiked').onclick=showLiked;
+$('qRecent').onclick=showRecent;
+$('qQueue').onclick=showQueue;
 $('searchInput').addEventListener('input',e=>{
   const v=e.target.value; clearTimeout(searchTimer);
   if(!v.trim()) return;
   searchTimer=setTimeout(()=>doSearch(v.trim()),450);
 });
 $('searchInput').addEventListener('keydown',e=>{ if(e.key==='Enter'){ clearTimeout(searchTimer); doSearch(e.target.value.trim()); }});
+$('lhPlay').onclick=()=>{ if(curList.length) playQueue(curList,0); else toast('当前没有可播放的歌曲'); };
 $('btnReload').onclick=()=>{ loadCharts(chartsSrc); };
 
 /* 启动 */
