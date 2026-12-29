@@ -36,6 +36,10 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .sec small{margin-left:auto;font-size:11px;color:var(--sub)}
 .hrow{display:flex;gap:10px;overflow-x:auto;padding:0 4px 4px;scrollbar-width:none}
 .hrow::-webkit-scrollbar{display:none}
+.cgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px;padding:0 4px 4px}
+.cgrid .pl{width:auto;min-width:0}
+.cgrid .pl .cv{width:100%;height:auto;aspect-ratio:1/1}
+.cgrid .pl .nm,.cgrid .pl .ct{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pl{flex:none;width:118px;cursor:pointer}
 .pl .cv{width:118px;height:118px;border-radius:18px;position:relative;overflow:hidden;
   display:flex;align-items:flex-end;padding:10px;color:#fff;font-size:12px;font-weight:700;letter-spacing:.5px;
@@ -132,7 +136,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     </div>
     <div class="scroll">
       <div class="sec"><h2>推荐榜单</h2><small>网易云 · 实时榜单</small></div>
-      <div class="hrow" id="chartsRow"></div>
+      <div class="cgrid" id="chartsRow"></div>
 
       <div class="sec" style="margin-top:16px"><h2>我的歌单</h2><small id="plCount"></small></div>
       <div class="rows" id="myLists"></div>
