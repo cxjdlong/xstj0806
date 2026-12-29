@@ -52,7 +52,8 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .lrcbox .hint{color:#b3bac7;font-size:12.5px;padding:16px 0}
 .sheet .tline{display:flex;align-items:center;gap:8px;font-size:11px;color:#9aa3b2;flex:none;padding:2px 2px}
 .sheet .tline .tlrc{flex:1;min-width:0;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#2f7bff;font-size:12px}
-.sheet .bar{height:4px;border-radius:99px;background:#e7edf6;flex:none;margin:2px 2px 4px;position:relative}
+.sheet .bar{height:4px;border-radius:99px;background:#e7edf6;flex:none;margin:2px 2px 4px;position:relative;touch-action:none}
+.sheet .bar::after{content:'';position:absolute;left:0;right:0;top:-14px;bottom:-14px}
 .sheet .bar i{position:absolute;inset:0;width:0;border-radius:99px;background:var(--grad)}
 .sheet .ctl{display:flex;align-items:center;justify-content:space-between;flex:none;padding:6px 10px 16px}
 .sheet .ctl button{border:0;background:transparent;color:#2f6fd6;cursor:pointer;display:flex;align-items:center;justify-content:center}
@@ -126,6 +127,7 @@ function bcState(){
   bcPost({type:'state', songmid:curSong.songmid, source:curSong.source||'wy', name:curSong.name||'', singer:curSong.singer||'', img:curSong.img||'',
     playing:!audio.paused, mode:MODE_TXT[mode], lyric:curLyricLine(), cur:fmt(audio.currentTime||0), dur:fmt(audio.duration||0),
     pct: audio.duration? (audio.currentTime/audio.duration*100):0 });
+  nativeMedia();
 }
 function innerPath(){ try{ return innerFrame.contentWindow.location.pathname || ''; }catch(e){ return ''; } }
 function syncMini(){
@@ -215,6 +217,53 @@ async function loadLyric(s){
 }
 
 /* ---------- 展示 ---------- */
+/* ---------- 系统媒体通知（锁屏歌词/控制/进度拖动 → 原生 MediaSession） ---------- */
+function nativeMedia(){
+  try{
+    const N=window.HomeHubNative;
+    if(!N || typeof N.updateMedia!=='function') return;
+    if(!curSong) return;
+    N.updateMedia(JSON.stringify({
+      name: curSong.name||'', singer: curSong.singer||'',
+      lyric: (typeof curLyricLine==='function'?curLyricLine():'')||'',
+      playing: !audio.paused,
+      pos: Math.round((audio.currentTime||0)*1000),
+      dur: Math.round((audio.duration||0)*1000)||0
+    }));
+  }catch(e){}
+}
+let _nmT=0;
+function nativeMediaThrottled(){ const t=Date.now(); if(t-_nmT>1000){ _nmT=t; nativeMedia(); } }
+/* 原生通知/锁屏按钮 → 播放器 */
+window.__hhMedia=function(cmd){
+  try{
+    if(cmd==='play'){ if(audio.paused) audio.play().catch(()=>{}); }
+    else if(cmd==='pause'){ if(!audio.paused) audio.pause(); }
+    else if(cmd==='toggle'){ togglePlay(); }
+    else if(cmd==='next'){ nextTrack(false); }
+    else if(cmd==='prev'){ prevTrack(); }
+    else if(typeof cmd==='string' && cmd.indexOf('seek:')===0){
+      const ms=Number(cmd.slice(5))||0;
+      if(audio.duration) audio.currentTime=Math.min(audio.duration, Math.max(0, ms/1000));
+    }
+  }catch(e){}
+};
+/* 全屏播放器：进度条点击/拖动跳转 */
+(function(){
+  const bar=document.querySelector('.sheet .bar'); if(!bar) return;
+  let drag=false;
+  function seekTo(e){
+    const r=bar.getBoundingClientRect(); if(!r.width||!audio.duration) return;
+    const p=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width));
+    audio.currentTime=p*audio.duration;
+    $('bigProg').style.width=(p*100)+'%';
+  }
+  bar.addEventListener('pointerdown',e=>{ drag=true; try{ bar.setPointerCapture(e.pointerId); }catch(_){}; seekTo(e); e.preventDefault(); });
+  bar.addEventListener('pointermove',e=>{ if(drag) seekTo(e); });
+  bar.addEventListener('pointerup',()=>{ drag=false; });
+  bar.addEventListener('pointercancel',()=>{ drag=false; });
+})();
+
 function setNow(s){
   curSong=s;
   $('miniName').textContent=s.name||'';
@@ -281,6 +330,7 @@ audio.addEventListener('timeupdate',()=>{
   const pct=audio.duration?audio.currentTime/audio.duration*100:0;
   $('miniProg').style.width=pct+'%';
   $('bigProg').style.width=pct+'%';
+  nativeMediaThrottled();
   $('cur').textContent=fmt(audio.currentTime||0);
   $('dur').textContent=fmt(audio.duration||0);
   tickLyric();
@@ -301,7 +351,7 @@ $('sheetMode2').onclick=cycleMode;
 $('btnMode3').onclick=cycleMode;
 $('miniOpen').onclick=()=>$('sheet').classList.add('show');
 $('sheetClose').onclick=()=>$('sheet').classList.remove('show');
-$('btnStop').onclick=()=>{ audio.pause(); audio.currentTime=0; playList=[]; curIdx=-1; curSong=null; $('mini').classList.remove('show'); $('sheet').classList.remove('show'); store.set('hh-shell',null); };
+$('btnStop').onclick=()=>{ audio.pause(); audio.currentTime=0; playList=[]; curIdx=-1; curSong=null; $('mini').classList.remove('show'); $('sheet').classList.remove('show'); store.set('hh-shell',null); try{ if(window.HomeHubNative&&window.HomeHubNative.clearMedia) window.HomeHubNative.clearMedia(); }catch(e){} };
 $('lrcBox').addEventListener('click',e=>{ const el=e.target.closest('.l'); if(el&&lyricLines[Number(el.dataset.i)]){ audio.currentTime=lyricLines[Number(el.dataset.i)].t; } });
 
 /* ---------- 与 iframe 内页面通信 ---------- */

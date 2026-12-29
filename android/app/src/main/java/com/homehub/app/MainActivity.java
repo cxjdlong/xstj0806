@@ -3,8 +3,19 @@ package com.homehub.app;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.graphics.BitmapFactory;
+import android.media.MediaMetadata;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
 import android.Manifest;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -39,6 +50,21 @@ public class MainActivity extends Activity {
     private static final String DEFAULT_SERVER = "http://192.168.10.10:19020";
     private static final int FILECHOOSER_RESULTCODE = 1;
     private static final int REQ_WRITE = 2;
+    private static final int REQ_NOTIF = 3;
+    private static final int NOTIF_ID = 1001;
+    private static final String CH_PLAY = "hh_play";
+
+    private MediaSession mediaSession;
+    private NotificationManager notifMgr;
+
+    private final BroadcastReceiver mediaBtnReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            String a = i == null ? null : i.getAction();
+            if ("hh.prev".equals(a)) jsMedia("prev");
+            else if ("hh.next".equals(a)) jsMedia("next");
+            else jsMedia("toggle");
+        }
+    };
 
     private WebView web;
     private ValueCallback<Uri[]> filePathCallback;
@@ -113,7 +139,58 @@ public class MainActivity extends Activity {
                     return "ERR:" + e.getMessage();
                 }
             }
+
+            /** 播放状态/歌词同步到系统媒体通知（锁屏歌词、控制、进度拖动） */
+            @android.webkit.JavascriptInterface
+            public void updateMedia(final String json) {
+                runOnUiThread(new Runnable() { public void run() {
+                    try {
+                        org.json.JSONObject o = new org.json.JSONObject(json);
+                        String title = o.optString("name", "");
+                        String artist = o.optString("singer", "");
+                        String lyric = o.optString("lyric", "");
+                        boolean playing = o.optBoolean("playing", false);
+                        long pos = o.optLong("pos", 0);
+                        long dur = o.optLong("dur", 0);
+                        if (title.isEmpty()) return;
+                        if (mediaSession == null) return;
+                        MediaMetadata md = new MediaMetadata.Builder()
+                                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+                                .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
+                                .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, title)
+                                .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, lyric.isEmpty() ? artist : lyric)
+                                .putLong(MediaMetadata.METADATA_KEY_DURATION, dur)
+                                .build();
+                        mediaSession.setMetadata(md);
+                        long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
+                                | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SKIP_TO_NEXT
+                                | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO
+                                | PlaybackState.ACTION_STOP;
+                        PlaybackState st = new PlaybackState.Builder()
+                                .setActions(actions)
+                                .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, pos, playing ? 1f : 0f)
+                                .build();
+                        mediaSession.setPlaybackState(st);
+                        showMediaNotification(title, artist, lyric, playing);
+                    } catch (Exception e) { }
+                }});
+            }
+
+            @android.webkit.JavascriptInterface
+            public void clearMedia() {
+                runOnUiThread(new Runnable() { public void run() {
+                    try {
+                        if (notifMgr != null) notifMgr.cancel(NOTIF_ID);
+                        if (mediaSession != null) {
+                            mediaSession.setPlaybackState(new PlaybackState.Builder()
+                                    .setState(PlaybackState.STATE_STOPPED, 0, 0).build());
+                        }
+                    } catch (Exception e) { }
+                }});
+            }
         }, "HomeHubNative");
+
+        initMedia();
 
         web.setBackgroundColor(0xFFF6F9FF);
 
@@ -139,6 +216,81 @@ public class MainActivity extends Activity {
                 .setPositiveButton("去开启", (d, w) -> requestStoragePermission())
                 .setNegativeButton("以后再说", null)
                 .show();
+    }
+
+    private void initMedia() {
+        mediaSession = new MediaSession(this, "homehub_playback");
+        mediaSession.setCallback(new MediaSession.Callback() {
+            @Override public void onPlay() { jsMedia("play"); }
+            @Override public void onPause() { jsMedia("pause"); }
+            @Override public void onStop() { jsMedia("pause"); }
+            @Override public void onSkipToNext() { jsMedia("next"); }
+            @Override public void onSkipToPrevious() { jsMedia("prev"); }
+            @Override public void onSeekTo(long pos) { jsMedia("seek:" + pos); }
+        });
+        mediaSession.setActive(true);
+        notifMgr = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel ch = new NotificationChannel(CH_PLAY, "播放控制", NotificationManager.IMPORTANCE_LOW);
+            ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            ch.setShowBadge(false);
+            notifMgr.createNotificationChannel(ch);
+        }
+        IntentFilter f = new IntentFilter();
+        f.addAction("hh.prev"); f.addAction("hh.next"); f.addAction("hh.toggle");
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(mediaBtnReceiver, f, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(mediaBtnReceiver, f);
+        // 通知权限（Android 13+）
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                try { requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_NOTIF); } catch (Exception e) { }
+            }
+        }
+    }
+
+    private void jsMedia(final String cmd) {
+        runOnUiThread(new Runnable() { public void run() {
+            try {
+                if (web != null) web.evaluateJavascript("window.__hhMedia&&window.__hhMedia('" + cmd + "')", null);
+            } catch (Exception e) { }
+        }});
+    }
+
+    private PendingIntent mediaBtnPi(String action, int req) {
+        Intent i = new Intent(action);
+        i.setPackage(getPackageName());
+        int fl = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) fl |= PendingIntent.FLAG_IMMUTABLE;
+        return PendingIntent.getBroadcast(this, req, i, fl);
+    }
+
+    private void showMediaNotification(String title, String artist, String lyric, boolean playing) {
+        try {
+            Intent open = new Intent(this, MainActivity.class);
+            open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            int fl = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) fl |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent piOpen = PendingIntent.getActivity(this, 0, open, fl);
+
+            Notification.Builder b = (Build.VERSION.SDK_INT >= 26) ? new Notification.Builder(this, CH_PLAY) : new Notification.Builder(this);
+            b.setSmallIcon(R.mipmap.ic_launcher);
+            b.setLargeIcon(BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher));
+            b.setContentTitle(title);
+            b.setContentText(lyric.isEmpty() ? artist : lyric);
+            b.setContentIntent(piOpen);
+            b.setVisibility(Notification.VISIBILITY_PUBLIC);
+            b.setOngoing(playing);
+            b.setOnlyAlertOnce(true);
+            b.setShowWhen(false);
+            b.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous, "上一首", mediaBtnPi("hh.prev", 1)).build());
+            if (playing) b.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause, "暂停", mediaBtnPi("hh.toggle", 2)).build());
+            else b.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_play, "播放", mediaBtnPi("hh.toggle", 2)).build());
+            b.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next, "下一首", mediaBtnPi("hh.next", 3)).build());
+            b.setStyle(new Notification.MediaStyle()
+                    .setMediaSession(mediaSession.getSessionToken())
+                    .setShowActionsInCompactView(0, 1, 2));
+            notifMgr.notify(NOTIF_ID, b.build());
+        } catch (Exception e) { }
     }
 
     private boolean hasStoragePermission() {
@@ -262,6 +414,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        try { unregisterReceiver(mediaBtnReceiver); } catch (Exception e) { }
+        try { if (mediaSession != null) { mediaSession.setActive(false); mediaSession.release(); } } catch (Exception e) { }
+        try { if (notifMgr != null) notifMgr.cancel(NOTIF_ID); } catch (Exception e) { }
         try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (Exception e) { }
         if (filePathCallback != null) { filePathCallback.onReceiveValue(null); filePathCallback = null; }
         if (web != null) web.destroy();
