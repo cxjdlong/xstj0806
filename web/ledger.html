@@ -139,6 +139,8 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .add-btn{width:100%;margin-top:12px;border:1px dashed #c9d6ee;background:#f7faff;color:#2563eb;font-size:12.5px;font-weight:700;
   border-radius:12px;padding:11px;cursor:pointer}
 .cat-group{font-size:11.5px;color:var(--sub);margin:14px 2px 2px}
+.cat-tip{font-size:11.5px;color:#9aa5b6;text-align:center;padding:12px 0 2px}
+.cat-tip.on{color:#16a34a}
 .cat-row{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
 .cat-row input.name{flex:1;min-width:0;border:0;outline:0;font-size:13.5px;font-weight:600;color:var(--txt);background:transparent;font-family:inherit}
 .cat-row input[type=color]{width:24px;height:24px;border:0;background:none;padding:0;border-radius:7px;flex:none}
@@ -524,11 +526,35 @@ function openAccEdit(id){
   openSheet();
 }
 
-/* 分类管理 */
+/* 分类管理（改动即自动保存，无保存按钮） */
 function openCatManage(){
   let cats=db.cats.map(c=>({...c,_orig:c.name}));
   const COLORS=['#34d399','#3b82f6','#f5a524','#a78bfa','#f472b6','#ef4444','#10b981','#16a34a','#cfd8e3'];
   $('shTitle').textContent='分类管理';
+  let saveTimer=null;
+
+  const saveNow=()=>{
+    const out=[]; const renames=[];
+    cats.forEach(c=>{
+      const nm=String(c.name||'').trim(); if(!nm) return;
+      if(out.some(x=>x.kind===c.kind&&x.name===nm)) return;
+      out.push({name:nm,color:c.color||'#cfd8e3',kind:c.kind});
+      if(c._orig && c._orig!==nm) renames.push([c._orig,nm,c.kind]);
+    });
+    if(!out.some(x=>x.kind==='expense')){ toast('至少保留一个支出分类'); return; }
+    renames.forEach(([o,n,k])=>{
+      db.items.forEach(it=>{
+        if(it.category!==o) return;
+        if(k==='income' ? it.type==='income' : it.type!=='income') it.category=n;
+      });
+    });
+    db.cats=out; save(db); renderAll();
+    cats.forEach(c=>{ if(String(c.name||'').trim()) c._orig=String(c.name).trim(); });
+    const tip=$('catTip');
+    if(tip){ tip.textContent='已自动保存'; tip.classList.add('on'); setTimeout(()=>{ if(tip) tip.classList.remove('on'); }, 900); }
+  };
+  const scheduleSave=()=>{ clearTimeout(saveTimer); saveTimer=setTimeout(saveNow, 450); };
+
   const draw=(focusIdx)=>{
     const row=(c,i)=>`<div class="cat-row" data-i="${i}">
         <input type="color" value="${c.color}" data-c="color" aria-label="颜色">
@@ -539,9 +565,8 @@ function openCatManage(){
       '<button class="add-btn" data-add="expense">＋ 支出分类</button>'+
       '<div class="cat-group">收入分类</div>'+cats.map((c,i)=>c.kind==='income'?row(c,i):'').join('')+
       '<button class="add-btn" data-add="income">＋ 收入分类</button>'+
-      '<div class="sheet-btns"><button class="save-btn" id="cSave">保存</button></div>';
+      '<div class="cat-tip" id="catTip">改名 / 新增 / 删除后自动保存，无需点保存</div>';
     bind();
-    // 新增后：滚到新行并聚焦输入框，直接命名
     if(focusIdx!=null){
       const r=$('shBody').querySelector('.cat-row[data-i="'+focusIdx+'"]');
       if(r){
@@ -556,32 +581,19 @@ function openCatManage(){
     body.querySelectorAll('.cat-row').forEach(r=>{
       const i=Number(r.dataset.i);
       const nm=r.querySelector('[data-c="name"]'); const cl=r.querySelector('[data-c="color"]');
-      nm.oninput=()=>{ cats[i].name=nm.value; };
-      if(cl) cl.oninput=()=>{ cats[i].color=cl.value; };
+      nm.oninput=()=>{ cats[i].name=nm.value; scheduleSave(); };
+      if(cl) cl.oninput=()=>{ cats[i].color=cl.value; scheduleSave(); };
     });
-    body.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ cats.splice(Number(b.dataset.rm),1); draw(); });
+    body.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{
+      const i=Number(b.dataset.rm); const c=cats[i]; if(!c) return;
+      const expNamed=cats.filter(x=>x.kind==='expense'&&String(x.name||'').trim()).length;
+      if(c.kind==='expense'&&String(c.name||'').trim()&&expNamed<=1){ toast('至少保留一个支出分类'); return; }
+      cats.splice(i,1); draw(); saveNow();
+    });
     body.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{
       cats.push({name:'',color:COLORS[cats.length%COLORS.length],kind:b.dataset.add,_orig:null});
       draw(cats.length-1);
     });
-    $('cSave').onclick=()=>{
-      const out=[]; const renames=[]; let dup=false;
-      cats.forEach(c=>{
-        const nm=String(c.name||'').trim(); if(!nm) return;
-        if(out.some(x=>x.kind===c.kind&&x.name===nm)){ dup=true; return; }
-        out.push({name:nm,color:c.color||'#cfd8e3',kind:c.kind});
-        if(c._orig && c._orig!==nm) renames.push([c._orig,nm,c.kind]);
-      });
-      if(!out.some(x=>x.kind==='expense')){ toast('至少保留一个支出分类'); return; }
-      if(dup) toast('有重名分类，已自动去重');
-      renames.forEach(([o,n,k])=>{
-        db.items.forEach(it=>{
-          if(it.category!==o) return;
-          if(k==='income' ? it.type==='income' : it.type!=='income') it.category=n;
-        });
-      });
-      db.cats=out; save(db); renderAll(); closeSheet(); toast('分类已保存');
-    };
   };
   draw(); openSheet();
 }
