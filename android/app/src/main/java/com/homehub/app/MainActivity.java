@@ -59,14 +59,6 @@ public class MainActivity extends Activity {
     private NotificationManager notifMgr;
     private boolean playbackServiceStarted = false;
     private AudioManager audioMgr;
-    private final AudioManager.OnAudioFocusChangeListener afListener = new AudioManager.OnAudioFocusChangeListener() {
-        @Override public void onAudioFocusChange(int focusChange) {
-            // 被其它应用/来电抢占 → 暂停
-            if (focusChange == AudioManager.AUDIOFOCUS_LOSS || focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-                jsMedia("pause");
-            }
-        }
-    };
 
     private final BroadcastReceiver mediaBtnReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
@@ -183,10 +175,8 @@ public class MainActivity extends Activity {
                                 .build();
                         mediaSession.setPlaybackState(st);
                         showMediaNotification(title, artist, lyric, playing);
-                        try {
-                            if (playing) audioMgr.requestAudioFocus(afListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
-                            else audioMgr.abandonAudioFocus(afListener);
-                        } catch (Exception e) { }
+                        /* 注意：不要自申请 AudioFocus —— WebView 播放时会自己申请，
+                           再申请一次会让 WebView 收到 AUDIOFOCUS_LOSS 把声音停掉（表现为无法播放） */
                     } catch (Exception e) { }
                 }});
             }
@@ -469,7 +459,6 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        try { if (audioMgr != null) audioMgr.abandonAudioFocus(afListener); } catch (Exception e) { }
         try { unregisterReceiver(mediaBtnReceiver); } catch (Exception e) { }
         try { if (mediaSession != null) { mediaSession.setActive(false); mediaSession.release(); } } catch (Exception e) { }
         try { if (notifMgr != null) notifMgr.cancel(NOTIF_ID); } catch (Exception e) { }
