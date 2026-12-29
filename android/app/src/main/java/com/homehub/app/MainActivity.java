@@ -153,12 +153,20 @@ public class MainActivity extends Activity {
         }
     }
 
+    private long lastBackTs = 0;
+
     @Override
     public void onBackPressed() {
         if (web != null && web.canGoBack()) {
             web.goBack();
         } else {
-            super.onBackPressed();
+            long now = System.currentTimeMillis();
+            if (now - lastBackTs < 2000) {
+                super.onBackPressed();
+            } else {
+                lastBackTs = now;
+                Toast.makeText(this, "再按一次返回键退出", Toast.LENGTH_SHORT).show();
+            }
         }
     }
 

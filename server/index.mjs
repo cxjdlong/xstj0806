@@ -1,10 +1,13 @@
 import http from 'http'
+import { Readable } from 'stream'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { searchWy, getCharts, getChart, CHART_SOURCES } from './music.mjs'
 import { getLx } from './lx.mjs'
 import { getNas } from './nas.mjs'
+
+const DRAMA_BASE = process.env.DRAMA_BASE || 'http://192.168.10.10:19131'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const WEB = path.join(__dirname, '..', 'web')
@@ -91,6 +94,29 @@ async function handleApi(req, res, url) {
         hash: q.get('hash') || '',
       }))
       return sendJson(res, 200, { ok: true, url: u, source, songmid, quality })
+    }
+
+    if (p.startsWith('/api/drama/')) {
+      const rest = p.slice('/api/drama'.length)
+      const target = DRAMA_BASE + '/api' + rest + (url.search || '')
+      const hdr = { 'Accept-Encoding': 'identity' }
+      if (req.headers.range) hdr.Range = req.headers.range
+      const r = await fetch(target, { headers: hdr })
+      const ct = r.headers.get('content-type') || 'application/octet-stream'
+      const isMedia = p.includes('/stream/') || p.includes('/tc/')
+      if (!isMedia) {
+        const buf = Buffer.from(await r.arrayBuffer())
+        res.writeHead(r.status, { 'Content-Type': ct, 'Content-Length': buf.length, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' })
+        res.end(buf)
+        return
+      }
+      const h = { 'Content-Type': ct, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }
+      for (const k of ['content-length', 'content-range', 'accept-ranges']) {
+        const v = r.headers.get(k); if (v) h[k] = v
+      }
+      res.writeHead(r.status, h)
+      if (r.body) Readable.fromWeb(r.body).pipe(res); else res.end()
+      return
     }
 
     if (p === '/api/nas') {

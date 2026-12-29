@@ -1,0 +1,34 @@
+{
+  "qimao": {
+    "lastCheckAt": 1798423252516,
+    "lastError": "下载源失败：网络错误或超时",
+    "contentHash": "875377230e8d8b4680350dd182e1bfb9bf461dde1d9abd7033ea35b72ace09e2",
+    "etag": "\"5a9ef44cf2938ae1f9650cd196a39a22d265ff6377c75cc335ae727d247a045a\""
+  },
+  "niuniu": {
+    "lastCheckAt": 1798423238028,
+    "lastError": "下载源失败：网络错误或超时",
+    "url": "https://raw.githubusercontent.com/kid941005/hongguo-web/main/sources/builtin/niuniu.js",
+    "autoUpdate": true,
+    "etag": "\"b06b7d88222dc8a152f946965ca829a708abc88bfd2f3545812196bf339771eb\"",
+    "lastModified": "",
+    "contentHash": "94c39a5059e9f4b22cd82a730d9a6f36f3c1bfc0bd62ef49d1c70ff28ae177d2",
+    "lastVersion": "1.0.0"
+  },
+  "xingya": {
+    "lastCheckAt": 1798423253301,
+    "lastError": "下载源失败：网络错误或超时",
+    "url": "https://raw.githubusercontent.com/kid941005/hongguo-web/main/sources/builtin/xingya.js",
+    "autoUpdate": true,
+    "etag": "\"d50f4731ebf3126b74e1b01bc5ef5c47fbbf13fc4325c92e46836d5ef46b623f\"",
+    "lastModified": "",
+    "contentHash": "9b42751e25e26e77d3b8a94a301f2d891765a6476068eca951b42124f58e33b0",
+    "lastVersion": "1.0.0"
+  },
+  "xifan": {
+    "lastCheckAt": 1798423238298,
+    "lastError": "下载源失败：网络错误或超时",
+    "contentHash": "3824b4b284df786337486e0ccc1b7626eadd4e4c72efd27a5ac815c7ebcb826b",
+    "etag": "\"340d0ccc7dfc966efe48176c6ae7ec6eb0e10eb9bb50abaf7c82051b701211d1\""
+  }
+}

@@ -18,3 +18,15 @@ services:
       options:
         max-size: "5m"
         max-file: "2"
+
+  drama:
+    image: ghcr.io/kid941005/hongguo-web:latest
+    container_name: homehub-drama
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Shanghai
+      - MAX_STREAMS=4
+    ports:
+      - "19131:8787"
+    volumes:
+      - ./drama-data:/app/data
