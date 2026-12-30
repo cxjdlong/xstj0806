@@ -20,6 +20,8 @@ public class AlarmReceiver extends BroadcastReceiver {
 
     public static final String CH_ID = "hh_alarm";
     public static final String ACTION_STOP = "com.homehub.app.STOP_ALARM";
+    /** 同一时刻 AlarmManager 与守护心跳会各触发一次 → 4 秒内重复广播只处理一次，避免响铃被重复 start 打断 */
+    private static long lastFireAt = 0;
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -29,6 +31,14 @@ public class AlarmReceiver extends BroadcastReceiver {
             if (ACTION_STOP.equals(action)) {
                 AlarmRinger.stop();
                 return;
+            }
+            synchronized (AlarmReceiver.class) {
+                long now = System.currentTimeMillis();
+                if (now - lastFireAt < 4000) {
+                    Diag.write(context, "recv", "skip duplicate");
+                    return;
+                }
+                lastFireAt = now;
             }
             String key = intent == null ? null : intent.getStringExtra("id");
             String title = intent == null ? null : intent.getStringExtra("title");
