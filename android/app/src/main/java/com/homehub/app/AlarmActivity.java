@@ -187,7 +187,8 @@ public class AlarmActivity extends Activity {
     }
 
     private void dismiss() {
-        AlarmRinger.stop();
+        try { stopService(new android.content.Intent(this, AlarmService.class)); } catch (Throwable ignore) {}
+        try { sendBroadcast(new android.content.Intent(this, AlarmReceiver.class).setAction(AlarmService.ACTION_STOP)); } catch (Throwable ignore) {}
         // 取消同一条通知(与 receiver 相同的 id 规则)
         if (key != null) {
             try {

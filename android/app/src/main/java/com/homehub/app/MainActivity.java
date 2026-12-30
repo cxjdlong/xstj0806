@@ -598,7 +598,7 @@ public class MainActivity extends Activity {
     private void handleAlarmIntent(Intent intent) {
         try {
             if (intent == null || !intent.getBooleanExtra("alarm", false)) return;
-            try { AlarmRinger.stop(); } catch (Exception e) { }
+            try { stopService(new Intent(this, AlarmService.class)); } catch (Exception e) { }
             try {
                 getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
                         | android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
