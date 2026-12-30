@@ -121,7 +121,9 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .favbar{background:#f7faff;border-radius:13px;padding:8px 9px;margin:2px 0 8px}
 .favbar .fh{font-size:11px;color:var(--sub);margin-bottom:5px}
 .favbar .fchips{display:flex;flex-wrap:wrap;gap:6px}
-.favbar .fchip{border:0;border-radius:999px;padding:6px 11px;font-size:12px;font-weight:600;color:#6a4a08;background:#fff3d9;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.favbar .fchipw{display:inline-flex;align-items:center;border-radius:999px;background:#fff3d9;max-width:100%;overflow:hidden}
+.favbar .fchip{border:0;border-radius:999px;padding:6px 6px 6px 11px;font-size:12px;font-weight:600;color:#6a4a08;background:transparent;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.favbar .fimp{border:0;background:transparent;color:#c58a16;font-size:13px;font-weight:700;padding:6px 9px 6px 4px;cursor:pointer;flex:none}
 .favbar .toPl{margin-top:8px;width:100%;border:0;border-radius:11px;padding:9px;font-size:12.5px;font-weight:700;color:#fff;background:linear-gradient(140deg,#4f9bff,#2563eb);cursor:pointer}
 .favbar .toPl:disabled{opacity:.6}
 </style>
@@ -267,8 +269,8 @@ function favBarHtml(){
   if(!likedMode) return '';
   let h='<div class="favbar">';
   if(favCharts.length){
-    h+='<div class="fh">收藏的榜单</div><div class="fchips">'+
-      favCharts.map((c,i)=>`<button class="fchip" data-fav="${i}">${esc(c.name)}</button>`).join('')+'</div>';
+    h+='<div class="fh">收藏的榜单（⇩ 一键导入飞牛歌单）</div><div class="fchips">'+
+      favCharts.map((c,i)=>`<span class="fchipw"><button class="fchip" data-fav="${i}">${esc(c.name)}</button><button class="fimp" data-fimp="${i}" title="导入飞牛歌单">⇩</button></span>`).join('')+'</div>';
   }
   h+=`<button class="toPl" id="toFnPlaylist">${liked.length?('把收藏的 '+liked.length+' 首变成飞牛歌单'):'收藏是空的，先点爱心'}</button>`;
   h+='</div>';
@@ -364,6 +366,8 @@ $('songsCol').addEventListener('click',e=>{
     } else { selectChart(c.id); }
     return;
   }
+  const fimp=e.target.closest('[data-fimp]');
+  if(fimp){ importFavChart(Number(fimp.dataset.fimp)); return; }
   const tp=e.target.closest('#toFnPlaylist');
   if(tp){ makeFavPlaylist(); return; }
   const lk=e.target.closest('.lk');
@@ -504,6 +508,25 @@ async function makeFavPlaylist(){
     toast('飞牛歌单「'+r.playlistName+'」：新增 '+r.added+' 首，已有 '+r.existing+' 首，下载中 '+r.downloading+' 首');
   }catch(e){ toast('转歌单失败：'+(e.message||'')); }
   finally{ const b=$('toFnPlaylist'); if(b){ b.disabled=false; b.textContent='把收藏的 '+liked.length+' 首变成飞牛歌单'; } }
+}
+
+/* 收藏的榜单 → 一键导入飞牛音乐歌单（库里已有的直接加，缺的自动下载后入单） */
+async function importFavChart(i){
+  const c=favCharts[i]; if(!c) return;
+  if(!fUser){ openSet(); toast('先填写飞牛音乐账号'); return; }
+  try{
+    toast('正在读取榜单…');
+    const r=await fetch('/api/music/chart?id='+encodeURIComponent(c.id)+'&source='+encodeURIComponent(c.source)).then(r=>r.json());
+    if(!r.ok) throw new Error(r.error||'榜单读取失败');
+    const list=r.list||[];
+    if(!list.length) throw new Error('榜单为空');
+    const dup = favCharts.some(x=>x!==c && x.name===c.name && x.source!==c.source);
+    const plName = dup ? ((SRC_NAMES[c.source]||c.source)+'·'+c.name) : c.name;
+    toast('正在导入 '+list.length+' 首到飞牛歌单「'+plName+'」…');
+    const p=await fetch('/api/music/nas/playlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:fUser,name:plName,items:list})}).then(r=>r.json());
+    if(!p.ok) throw new Error(p.error||'导入失败');
+    toast('飞牛歌单「'+p.playlistName+'」：新增 '+p.added+' 首，已有 '+p.existing+' 首，下载中 '+p.downloading+' 首');
+  }catch(e){ toast('导入失败：'+(e.message||'')); }
 }
 
 /* 启动 */
