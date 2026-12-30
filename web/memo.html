@@ -38,7 +38,8 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .memo .mt .tm.over{color:#9aa3b2;background:#f2f5fa}
 .memo .mc{font-size:12.5px;color:#5d6979;line-height:1.6;margin-top:5px;white-space:pre-wrap;word-break:break-word;
   display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.memo .mt2{font-size:10.5px;color:#a9b2c1;margin-top:7px}
+.memo .mt2{font-size:10.5px;color:#a9b2c1;margin-top:7px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.memo .mt2 .sw{color:#c3cad6;font-size:10.5px;flex:none}
 .empty{padding:60px 10px;text-align:center;color:#9aa3b2;font-size:13px;line-height:2}
 .empty b{display:block;font-size:15px;color:#6b7688;margin-bottom:4px}
 /* sheet */
@@ -173,7 +174,7 @@ function render(){
     const firstLine = (m.content||'').split('\n')[0].trim();
     const headTxt = m.title || firstLine || '（空）';
     const body = (m.content && m.title) ? `<div class="mc">${esc(m.content)}</div>` : '';
-    const upd = `<div class="mt2">${fmtTime(m.updatedAt||m.createdAt||now)}</div>`;
+    const upd = `<div class="mt2"><span>${fmtTime(m.updatedAt||m.createdAt||now)}</span><span class="sw">← 左滑删除</span></div>`;
     return `<div class="mwrap" data-id="${esc(m.id)}">
       <div class="mact"><button class="mdel" data-del="${esc(m.id)}">删除</button></div>
       <div class="memo" data-id="${esc(m.id)}"><div class="mt"><b>${esc(headTxt)}</b>${tm}<button class="mgrab" aria-label="拖动排序">≡</button></div>${body}${upd}</div>
