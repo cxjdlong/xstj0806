@@ -47,19 +47,26 @@ jobs:
           unzip -q g.zip
           echo "/tmp/gradle-8.7/bin" >> "$GITHUB_PATH"
 
-      - name: Build debug APK (stable-signed, installable)
+      - name: Build debug APK (full + no-NAS variant)
         env:
           ANDROID_HOME: ${{ env.ANDROID_HOME }}
           ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
         shell: bash
         run: |
           cd android
-          gradle --no-daemon assembleDebug > /tmp/gradle.log 2>&1
+          # 完整版（首页显示 NAS 设备卡）
+          gradle --no-daemon assembleDebug -PnoNas=0 > /tmp/gradle.log 2>&1
           rc=$?
+          if [ $rc -ne 0 ]; then echo "===== tail gradle log ====="; tail -140 /tmp/gradle.log || true; exit $rc; fi
+          cp app/build/outputs/apk/debug/app-debug.apk /tmp/homehub.apk
+          # 给朋友版（不显示 NAS 设备卡）
+          gradle --no-daemon assembleDebug -PnoNas=1 --rerun-tasks >> /tmp/gradle.log 2>&1
+          rc=$?
+          if [ $rc -ne 0 ]; then echo "===== tail gradle log ====="; tail -140 /tmp/gradle.log || true; exit $rc; fi
+          cp app/build/outputs/apk/debug/app-debug.apk /tmp/homehub-nonas.apk
           echo "===== tail gradle log ====="
-          tail -140 /tmp/gradle.log || true
-          ls -la app/build/outputs/apk/debug/ 2>/dev/null || true
-          exit $rc
+          tail -40 /tmp/gradle.log || true
+          ls -la /tmp/homehub*.apk
 
       - name: Report build log (on failure -> push to build-log branch)
         if: failure()
@@ -88,13 +95,12 @@ jobs:
         if: success()
         run: |
           set -e
-          APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -1)
-          cp "$APK" /tmp/homehub.apk
           git config user.name 'actions'
           git config user.email 'actions@users.noreply.github.com'
           git checkout --orphan apk-tmp >/dev/null 2>&1
           git reset --hard >/dev/null 2>&1 || true
           cp /tmp/homehub.apk homehub.apk
-          git add -f homehub.apk
+          cp /tmp/homehub-nonas.apk homehub-nonas.apk
+          git add -f homehub.apk homehub-nonas.apk
           git commit -m "apk $(date -u +%FT%TZ)"
           git push -f origin HEAD:refs/heads/apk

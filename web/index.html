@@ -168,6 +168,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   box-shadow:0 10px 22px rgba(37,99,235,.40);margin-top:-22px;border:4px solid #fff}
 
 /* 天气（问候行） */
+.face{font-size:24px;line-height:1;display:flex;align-items:center;justify-content:center}
 .hi{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
 .wxnow{font-size:11.5px;font-weight:600;color:#6f7c90}
 .wxdays{font-size:10.5px;color:#8993a4;margin-top:2px}
@@ -211,7 +212,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 
       <div class="card" id="hero" data-col="F">
         <div class="hero-row drag-handle">
-          <div class="face"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/></svg></div>
+          <div class="face" id="wxFace">☀️</div>
           <div>
             <div class="hi"><span id="hello">你好</span><span class="wxnow" id="wxNow"></span></div>
             <div class="sub" id="helloSub">正在读取本月账目…</div>
@@ -321,11 +322,16 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   const bg=document.getElementById('bg');
   const MINH=90, SNAP=5;
 
+  const NO_NAS = (function(){ try{ return localStorage.getItem('hh-nonas')==='1'; }catch(e){ return false; } })();
   const DEF_ORDER=['hero','ai','ledger','music','nas'];
   const DEF_H={hero:130,ai:120,ledger:170,music:196,nas:180};
   const colOf=el=>el.dataset.col||'F';
   const el=id=>document.getElementById(id);
-  const cards=[...canvas.querySelectorAll('.card')];
+  const cards=[...canvas.querySelectorAll('.card')].filter(c=>!(NO_NAS && c.id==='nas'));
+  if(NO_NAS){
+    const n0=document.getElementById('nas'); if(n0) n0.style.display='none';
+    const q0=document.getElementById('qNas'); if(q0) q0.style.display='none';
+  }
   let hs=Object.assign({},DEF_H), order=DEF_ORDER.slice();
 
   try{
@@ -359,7 +365,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   order.forEach(id=>canvas.appendChild(el(id)));
 
   function layout(){
-    const kids=[...canvas.children].filter(k=>k.classList&&k.classList.contains('card'));
+    const kids=[...canvas.children].filter(k=>k.classList&&k.classList.contains('card')&&k.style.display!=='none');
     let i=0;
     while(i<kids.length){
       const a=kids[i], b=kids[i+1];
@@ -705,6 +711,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       const w=await fetch('/api/weather'+qs).then(r=>r.json());
       if(!w||!w.ok){ if(g&&g.city) document.getElementById('wxNow').textContent='· '+g.city+'（'+((w&&w.error)||'天气获取失败')+'）'; return; }
       document.getElementById('wxNow').textContent='· '+wxEmoji(w.code)+' '+w.city+' '+w.text+' '+w.temp+'°C';
+      const face=document.getElementById('wxFace'); if(face) face.textContent=wxEmoji(w.code);
       const nm=['今天','明天','后天'];
       document.getElementById('wxDays').textContent=(w.days||[]).map((x,i)=>nm[i]+' '+wxEmoji(x.code)+' '+x.text+' '+x.min+'~'+x.max+'°').join('  |  ');
       if(w.city && g && g.lat && !g.city){ g.city=w.city; setGeo(g); }
@@ -765,7 +772,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     let arr=[]; try{ arr=JSON.parse(localStorage.getItem('hh-memos')||'[]')||[]; }catch(e){}
     const box=document.getElementById('memoList'); if(!box) return;
     if(!arr.length){ box.innerHTML='<div class="mempty">还没有备忘，点这里去记一条</div>'; return; }
-    arr.sort((a,b)=>((a.remindAt||0)-(b.remindAt||0))||((b.updatedAt||0)-(a.updatedAt||0)));
+    arr.sort((a,b)=>((b.updatedAt||b.createdAt||0)-(a.updatedAt||a.createdAt||0)));
     box.innerHTML=arr.map(m=>{
       const t=m.remindAt?memoTime(m.remindAt):'';
       return '<div class="mrow"><b>'+escHtml(m.title||m.content||'（无标题）')+'</b>'+(t?'<span>⏰ '+t+'</span>':'<span class="none">无提醒</span>')+'</div>';
@@ -778,6 +785,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   /* ---------- NAS ---------- */
   const fmtSize=b=>{ if(!b) return '0 GB'; return (b/1024**4).toFixed(2)+' TB'; };
   function refreshNas(){
+    if(NO_NAS || document.getElementById('nas').style.display==='none') return;
     fetch('/api/nas').then(r=>r.json()).then(d=>{
       if(!d.ok) throw new Error(d.error||'');
       const st=document.getElementById('nasState');
@@ -841,6 +849,15 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   document.getElementById('ledger').addEventListener('click',e=>{
     if(e.target.closest('.more')) location.replace('ledger.html');
   });
+  /* 生活记账卡：双击卡片进入记账 */
+  (function(){
+    const lc=document.getElementById('ledger');
+    if(!lc) return;
+    lc.addEventListener('dblclick',e=>{
+      if(e.target.closest('.h')) return;   /* 拖拽点不算 */
+      location.replace('ledger.html');
+    });
+  })();
 })();
 </script>
 

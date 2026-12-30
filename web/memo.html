@@ -26,7 +26,12 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .scroll{flex:1;overflow-y:auto;overflow-x:hidden;padding-bottom:150px;scrollbar-width:none}
 .scroll::-webkit-scrollbar{display:none}
 .card{background:#fff;border-radius:18px;box-shadow:var(--shadow);padding:14px;margin-bottom:10px}
-.memo{background:#fff;border-radius:16px;box-shadow:var(--shadow);padding:13px 14px;margin-bottom:10px;cursor:pointer}
+.mwrap{position:relative;overflow:hidden;border-radius:16px;margin-bottom:10px}
+.memo{position:relative;z-index:2;background:#fff;border-radius:16px;box-shadow:var(--shadow);padding:13px 14px;cursor:pointer;touch-action:pan-y;will-change:transform}
+.mact{position:absolute;right:0;top:0;bottom:0;width:84px;display:flex;align-items:center;justify-content:center;background:#e5534b;z-index:1}
+.mact .mdel{border:0;background:transparent;color:#fff;font-size:13px;font-weight:700;cursor:pointer;padding:8px 12px;font-family:inherit}
+.memo .mgrab{margin-left:6px;border:0;background:#f2f5fa;color:#8a94a6;border-radius:8px;width:26px;height:26px;line-height:1;font-size:14px;cursor:grab;flex:none;touch-action:none}
+.mwrap.dragging{opacity:.72}
 .memo .mt{display:flex;align-items:center;gap:8px}
 .memo .mt b{font-size:14.5px;font-weight:700;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .memo .mt .tm{flex:none;font-size:10.5px;color:#b07a10;background:#fff3d9;border-radius:999px;padding:3px 8px;font-weight:700}
@@ -144,11 +149,7 @@ function syncAlarms(){
 
 /* ---------- 列表 ---------- */
 function render(){
-  const arr=memos.slice().sort((a,b)=>{
-    // 未到期的排前面（最近的在前），已过期的按时间倒序
-    const an=a.remindAt||0, bn=b.remindAt||0;
-    return (bn-an) || ((b.updatedAt||0)-(a.updatedAt||0));
-  });
+  const arr=memos;   /* 数组顺序 = 显示顺序：新建的 unshift 在最顶，拖动可调 */
   if(!arr.length){
     $('list').innerHTML='<div class="empty"><b>还没有备忘</b>点右上角 ＋ 记一条<br>可设置提醒时间，到点会响铃提醒</div>';
     return;
@@ -158,7 +159,10 @@ function render(){
     const tm = m.remindAt ? `<span class="tm${m.remindAt<now?' over':''}">⏰ ${fmtTime(m.remindAt)}</span>` : '';
     const body = m.content ? `<div class="mc">${esc(m.content)}</div>` : '';
     const upd = `<div class="mt2">${fmtTime(m.updatedAt||m.createdAt||now)}</div>`;
-    return `<div class="memo" data-id="${esc(m.id)}"><div class="mt"><b>${esc(m.title||'（无标题）')}</b>${tm}</div>${body}${upd}</div>`;
+    return `<div class="mwrap" data-id="${esc(m.id)}">
+      <div class="mact"><button class="mdel" data-del="${esc(m.id)}">删除</button></div>
+      <div class="memo" data-id="${esc(m.id)}"><div class="mt"><b>${esc(m.title||'（无标题）')}</b>${tm}<button class="mgrab" aria-label="拖动排序">≡</button></div>${body}${upd}</div>
+    </div>`;
   }).join('');
 }
 
@@ -211,9 +215,84 @@ function openEdit(m){
 
 $('btnAdd').onclick=()=>openEdit(null);
 $('list').addEventListener('click',e=>{
+  const del=e.target.closest('.mdel');
+  if(del){
+    const id=del.dataset.del;
+    const m=memos.find(x=>x.id===id);
+    if(m && confirm('删除这条备忘？'+(m.title?('「'+m.title+'」'):''))){
+      memos=memos.filter(x=>x.id!==id); save(); syncAlarms(); render(); toast('已删除');
+    }
+    return;
+  }
+  if(e.target.closest('.mgrab')) return;
   const el=e.target.closest('.memo'); if(!el) return;
+  if(el.dataset.open==='1'){ closeSwipe(el); return; }
   const m=memos.find(x=>x.id===el.dataset.id); if(m) openEdit(m);
 });
+
+/* ---------- 左滑出现删除 ---------- */
+const SW_W=84;
+function closeSwipe(el){
+  el.dataset.open=''; el.style.transition='transform .18s'; el.style.transform='translateX(0)';
+  setTimeout(()=>{ el.style.transition=''; }, 200);
+}
+(function(){
+  let el=null,x0=0,y0=0,axis=null,base=0,tx=0;
+  $('list').addEventListener('touchstart',e=>{
+    el=null;
+    const memo=e.target.closest('.memo'); if(!memo||e.touches.length!==1||e.target.closest('.mgrab')) return;
+    el=memo; x0=e.touches[0].clientX; y0=e.touches[0].clientY; axis=null;
+    const open=memo.dataset.open==='1'; base=open?-SW_W:0; tx=base; memo.style.transition='';
+  }, {passive:true});
+  $('list').addEventListener('touchmove',e=>{
+    if(!el||e.touches.length!==1) return;
+    const dx=e.touches[0].clientX-x0, dy=e.touches[0].clientY-y0;
+    if(!axis && (Math.abs(dx)>8||Math.abs(dy)>8)) axis=Math.abs(dx)>Math.abs(dy)?'x':'y';
+    if(axis==='x'){ e.preventDefault(); tx=Math.max(-SW_W, Math.min(0, base+dx)); el.style.transform='translateX('+tx+'px)'; }
+  }, {passive:false});
+  $('list').addEventListener('touchend',()=>{
+    if(!el) return;
+    if(axis==='x'){
+      const open=tx < -40;
+      el.dataset.open=open?'1':'';
+      el.style.transition='transform .18s';
+      el.style.transform='translateX('+(open?-SW_W:0)+'px)';
+      const t=el; setTimeout(()=>{ t.style.transition=''; },200);
+    }
+    el=null; axis=null;
+  }, {passive:true});
+})();
+
+/* ---------- 上下拖动排序（拖 ≡ 把手） ---------- */
+(function(){
+  let rg=null;
+  $('list').addEventListener('pointerdown',e=>{
+    const g=e.target.closest('.mgrab'); if(!g) return;
+    const wrap=g.closest('.mwrap'); if(!wrap) return;
+    rg=wrap; wrap.classList.add('dragging');
+    try{ g.setPointerCapture(e.pointerId); }catch(_){}
+    e.preventDefault();
+  });
+  $('list').addEventListener('pointermove',e=>{
+    if(!rg) return;
+    const y=e.clientY;
+    const sibs=[...$('list').querySelectorAll('.mwrap')].filter(w=>w!==rg);
+    for(const s of sibs){
+      const r=s.getBoundingClientRect();
+      if(y < r.top + r.height/2){ if(rg.nextElementSibling!==s) $('list').insertBefore(rg,s); return; }
+    }
+    if(sibs.length) $('list').appendChild(rg);
+  });
+  function end(){
+    if(!rg) return;
+    rg.classList.remove('dragging');
+    const order=[...$('list').querySelectorAll('.mwrap')].map(w=>w.dataset.id);
+    memos.sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
+    save(); rg=null;
+  }
+  $('list').addEventListener('pointerup',end);
+  $('list').addEventListener('pointercancel',end);
+})();
 
 /* ---------- 到点提醒（前台：响铃 + 提示；App 内还有原生系统通知） ---------- */
 function beep(){

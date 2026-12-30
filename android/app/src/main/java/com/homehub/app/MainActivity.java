@@ -95,6 +95,18 @@ public class MainActivity extends Activity {
 
         web.setWebViewClient(new WebViewClient() {
             @Override
+            public void onPageFinished(WebView view, String url) {
+                /* 无 NAS 版本（打包参数 -PnoNas=1）：注入标记并刷新一次，首页就隐藏 NAS 设备卡 */
+                try {
+                    if ("0".equals(getString(R.string.show_nas)) && !nasFlagInjected) {
+                        nasFlagInjected = true;
+                        view.evaluateJavascript(
+                            "(function(){ if(localStorage.getItem('hh-nonas')!=='1'){ localStorage.setItem('hh-nonas','1'); location.reload(); } })()", null);
+                    }
+                } catch (Exception e) { }
+            }
+
+            @Override
             public void onReceivedSslError(WebView view, android.webkit.SslErrorHandler handler, android.net.http.SslError error) {
                 try { handler.proceed(); } catch (Exception e) { handler.cancel(); }
             }

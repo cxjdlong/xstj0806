@@ -10,8 +10,10 @@ android {
         applicationId "com.homehub.app"
         minSdk 24
         targetSdk 34
-        versionCode 6
-        versionName "1.5"
+        versionCode 7
+        versionName "1.6"
+        /* 打包开关：-PnoNas=1 时首页隐藏 NAS 设备卡（给朋友的版本） */
+        resValue "string", "show_nas", ((project.findProperty("noNas") ?: "0").toString() == "1") ? "0" : "1"
     }
     signingConfigs {
         // 固定自签密钥(入库): 保证每次云打包签名一致 → 可覆盖安装并保留数据
