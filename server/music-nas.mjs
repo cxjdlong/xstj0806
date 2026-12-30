@@ -1,185 +1,274 @@
-// 飞牛音乐对接（经 music-add :19018）：收藏的歌下载进飞牛曲库 / 加入飞牛音乐歌单
-// 账号直接用飞牛音乐账号名（和 NAS 歌曲下载页一样，不需要密码）
-const MA = process.env.MUSIC_ADD_BASE || 'http://192.168.10.10:19018'
-const sessions = new Map() // username -> cookie
+// 飞牛音乐对接（不依赖 music-add）：直连 go-music-dl(:19010) 搜索/下载 + 飞牛音乐 unix socket 建歌单/加歌
+import http from 'http'
+import fs from 'fs'
+import path from 'path'
 
-async function login(username) {
-  if (sessions.has(username)) return sessions.get(username)
-  const r = await fetch(MA + '/api/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username }),
-  })
-  const j = await r.json().catch(() => ({}))
-  if (!r.ok) throw new Error(j.detail || ('飞牛账号登录失败 ' + r.status))
-  let list = []
-  try { list = r.headers.getSetCookie ? r.headers.getSetCookie() : [] } catch (e) {}
-  if (!list.length) { const sc = r.headers.get('set-cookie'); if (sc) list = [sc] }
-  const ck = list.map(s => String(s).split(';')[0]).join('; ')
-  if (!ck) throw new Error('登录未返回会话')
-  sessions.set(username, ck)
-  return ck
+const MDL = process.env.MUSICDL_BASE || 'http://192.168.10.10:19010/music'
+const SOCK = process.env.FNOS_SOCKET || '/host/run/trim_music.socket'
+const MUSIC_DIR = process.env.MUSIC_DIR || '/music'   /* 挂载的曲库目录（可写） */
+const MIN_BYTES = 300 * 1024   /* 小于 300KB 的"音频"基本是版权提示/试听片段，直接丢弃 */
+let FNOS_TOKEN = ''
+try { FNOS_TOKEN = fs.readFileSync(new URL('./fnos-token.txt', import.meta.url), 'utf8').trim() } catch (e) {}
+
+const TASKS_FILE = '/tmp/hh-nas-tasks.json'
+const tasks = new Map()
+try { for (const t of JSON.parse(fs.readFileSync(TASKS_FILE, 'utf8'))) tasks.set(t.id, t) } catch (e) {}
+function saveTasks() { try { fs.writeFileSync(TASKS_FILE, JSON.stringify([...tasks.values()].slice(-200))) } catch (e) {} }
+function newTask(title, artist) {
+  const id = Math.random().toString(36).slice(2, 10)
+  const t = { id, title, artist, status: 'running', error: '', created: Date.now() }
+  tasks.set(id, t); saveTasks(); return t
 }
+const sleep = ms => new Promise(r => setTimeout(r, ms))
 
-async function ma(username, path, opt = {}, retry = true) {
-  const cookie = await login(username)
-  const r = await fetch(MA + path, { ...opt, headers: { ...(opt.headers || {}), cookie } })
-  if (r.status === 401 && retry) { sessions.delete(username); return ma(username, path, opt, false) }
-  return r
+function norm2(s) {
+  return String(s || '').toLowerCase().replace(/[\s\u3000]/g, '')
+    .replace(/[·・.,，。'"“”‘’!！?？\-_~～&+()（）\[\]【】]/g, '')
 }
-
-const norm = s => String(s || '').toLowerCase()
-  .replace(/[\s\u3000]/g, '')
-  .replace(/[（(].*?[)）]/g, '')
-  .replace(/[·・.,，。'"“”‘’!！?？\-_~～&+]/g, '')
-
 const VARIANT = /伴奏|伴唱|纯音乐|instrumental|DJ|慢摇|变速|环绕|现场|Live|片段|改编|remix|合唱|女声版|翻唱|cover|抖音|降调|降速/i
 
-function pickBest(items, name, singer) {
-  const nn = norm(name), ns = norm(singer)
+/* ---------------- 飞牛音乐（unix socket） ---------------- */
+function fnosReq(method, path, body) {
+  return new Promise((resolve, reject) => {
+    const data = body != null ? Buffer.from(JSON.stringify(body)) : null
+    const req = http.request({
+      socketPath: SOCK,
+      path: '/music/api/v1' + path,
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: FNOS_TOKEN,
+        ...(data ? { 'Content-Length': data.length } : {}),
+      },
+      timeout: 20000,
+    }, (res) => {
+      let s = ''
+      res.setEncoding('utf8')
+      res.on('data', c => { s += c })
+      res.on('end', () => {
+        let j = null
+        try { j = JSON.parse(s) } catch (e) { return reject(new Error('飞牛音乐返回非JSON: ' + s.slice(0, 120))) }
+        if (j.code && j.code !== 0) return reject(new Error('飞牛音乐 ' + j.code + ': ' + j.msg))
+        resolve(j.data)
+      })
+    })
+    req.on('timeout', () => req.destroy(new Error('飞牛音乐接口超时')))
+    req.on('error', e => reject(new Error('飞牛音乐接口不可达: ' + e.message)))
+    if (data) req.write(data)
+    req.end()
+  })
+}
+const fnosPlaylists = () => fnosReq('GET', '/playlist/list').then(d => (d && d.list) || [])
+const fnosCreatePlaylist = (name) => fnosReq('POST', '/playlist/create', { name })
+const fnosSearchTracks = (q) => fnosReq('GET', '/search/track?q=' + encodeURIComponent(q) + '&page=1&size=20').then(d => (d && d.list) || [])
+const fnosAddTracks = (guid, trackGuids) => fnosReq('POST', '/playlist/add-track', { guid, trackGUIDs: trackGuids })
+const fnosPlaylistTracks = (guid) => fnosReq('GET', '/track/playlist-detail/list?playlistGUID=' + encodeURIComponent(guid) + '&page=1&size=100&sort=').then(d => (d && d.list) || [])
+
+function pickFnos(list, name, singer) {
+  const nn = norm2(name), ns = norm2(singer)
+  if (!nn) return null
+  let best = null, bs = 0
+  for (const t of list) {
+    const title = String(t.title || '')
+    const artists = (t.artists || []).map(a => a.name || '').join(' ')
+    const raw = title + ' ' + artists
+    const tn = norm2(title)
+    let s = 0
+    if (tn === nn) s += 10
+    else if (tn.startsWith(nn) || tn.includes(nn)) s += 6
+    else continue
+    if (ns && norm2(raw).includes(ns)) s += 5
+    if (VARIANT.test(raw) && !VARIANT.test(name + ' ' + (singer || ''))) s -= 8
+    if (s > bs) { bs = s; best = t }
+  }
+  return bs >= 10 ? best : null
+}
+
+/* ---------------- go-music-dl ---------------- */
+function htmlUnesc(s) {
+  return String(s || '').replace(/&#34;|&quot;/g, '"').replace(/&#39;|&#x27;/g, "'")
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+}
+async function mdlSearch(q) {
+  const u = MDL + '/search?q=' + encodeURIComponent(q) + '&type=song&sources=netease&sources=qq&sources=kuwo&sources=migu'
+  const r = await fetch(u, { headers: { 'User-Agent': 'homehub/1.0' } })
+  if (!r.ok) return []
+  const html = await r.text()
+  const out = []
+  const re = /<li\b[^>]*class="[^"]*song-card[^"]*"[^>]*>/g
+  let m
+  while ((m = re.exec(html))) {
+    const map = {}
+    m[0].replace(/data-([a-z-]+)=(?:"([^"]*)"|'([^']*)')/g, (_, k, a, b) => { map[k] = htmlUnesc(a != null ? a : b); return '' })
+    if (!map.id) continue
+    out.push({
+      id: map.id, source: map.source || 'netease', name: map.name || '', artist: map.artist || '',
+      album: map.album || '', duration: parseInt(String(map.duration || '0').replace(/\D/g, ''), 10) || 0,
+      cover: map.cover || '', extra: map.extra || '',
+    })
+  }
+  return out
+}
+function pickMdl(cards, name, singer) {
+  const nn = norm2(name), ns = norm2(singer)
   if (!nn) return null
   const srcBad = VARIANT.test(String(name || '') + ' ' + String(singer || ''))
   let best = null, bs = 0
-  for (const it of items) {
-    const tn = norm(it.title), ta = norm(it.artist)
-    if (!tn) continue
+  for (const c of cards) {
+    const tn = norm2(c.name), ta = norm2(c.artist)
     let s = 0
     if (tn === nn) s += 8
-    else if (tn.includes(nn) || nn.includes(tn)) s += 4
+    else if (tn && (tn.includes(nn) || nn.includes(tn))) s += 4
     else continue
-    if (ns && (ta.includes(ns) || ns.includes(ta))) s += 5
-    if (!srcBad && VARIANT.test(String(it.title || '') + ' ' + String(it.artist || ''))) s -= 6
-    if (s > bs) { bs = s; best = it }
+    if (ns && (ta.includes(ns) || ns.includes(ta) || tn.includes(ns))) s += 5
+    if (!srcBad && VARIANT.test((c.name || '') + ' ' + (c.artist || ''))) s -= 6
+    if (s > bs) { bs = s; best = c }
   }
   return bs >= 8 ? best : null
 }
-
-async function searchMatch(username, name, singer) {
-  const q = encodeURIComponent([name, singer].filter(Boolean).join(' '))
-  const r = await ma(username, '/api/search?q=' + q)
-  if (!r.ok) return null
-  const j = await r.json().catch(() => ({}))
-  return pickBest(j.items || [], name, singer)
+async function searchMdlBest(name, singer) {
+  const q = [name, singer].filter(Boolean).join(' ')
+  const cards = await mdlSearch(q)
+  return pickMdl(cards, name, singer)
+}
+function sanitizeName(s) {
+  return String(s || '').replace(/[\\/:*?"<>|\r\n\t]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)
+}
+function extOf(ct) {
+  ct = String(ct || '').toLowerCase()
+  if (ct.includes('flac')) return '.flac'
+  if (ct.includes('mp4') || ct.includes('m4a')) return '.m4a'
+  if (ct.includes('wav')) return '.wav'
+  if (ct.includes('ogg')) return '.ogg'
+  return '.mp3'
+}
+async function mdlDownload(c) {
+  const qs = new URLSearchParams({
+    id: c.id, source: c.source, name: c.name, artist: c.artist || '',
+    album: c.album || '', cover: c.cover || '', extra: c.extra || '',
+  }).toString()
+  const r = await fetch(MDL + '/download?' + qs, { headers: { 'User-Agent': 'homehub/1.0' } })
+  if (!r.ok) throw new Error('下载失败 ' + r.status)
+  const ct = r.headers.get('content-type') || ''
+  if (ct.includes('json') || ct.includes('html') || ct.includes('text/')) {
+    const t = await r.text().catch(() => '')
+    throw new Error('音源返回异常：' + t.slice(0, 80).replace(/\s+/g, ' '))
+  }
+  const buf = Buffer.from(await r.arrayBuffer())
+  if (!buf.length) throw new Error('下载内容为空')
+  if (buf.length < MIN_BYTES) throw new Error('文件只有 ' + Math.round(buf.length / 1024) + 'KB，疑似版权提示/试听片段，已丢弃')
+  const title = sanitizeName(c.name || '未知歌曲')
+  const artist = sanitizeName(c.artist || '')
+  const base = (artist ? title + ' - ' + artist : title).slice(0, 150)
+  const dir = MUSIC_DIR
+  let file = path.join(dir, base + extOf(ct))
+  try {
+    if (fs.existsSync(file)) return { ok: true, skipped: true, file }
+    fs.mkdirSync(dir, { recursive: true })
+    /* 先写 .part 再改名，避免飞牛扫到半截文件 */
+    const tmp = file + '.part'
+    fs.writeFileSync(tmp, buf)
+    fs.renameSync(tmp, file)
+  } catch (e) {
+    throw new Error('写入曲库失败：' + (e.message || e))
+  }
+  return { ok: true, size: buf.length, file }
 }
 
-/** 收藏的歌 → 下载进飞牛曲库（go-music-dl 落盘 /vol2/1000/video/music，飞牛音乐自动入库） */
+/* ---------------- 对外接口 ---------------- */
+
+/** 收藏的歌 → 直接下载进 NAS 曲库（go-music-dl 落盘 /vol2/1000/video/music，飞牛音乐自动入库） */
 export async function nasImport(username, items) {
-  username = String(username || '').trim()
-  if (!username) throw new Error('请先在音乐设置里填写飞牛音乐账号')
   if (!Array.isArray(items) || !items.length) throw new Error('没有歌曲')
-  await login(username)
+  let queued = 0
+  const notFound = []
   const queue = items.slice()
-  const results = []
   const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
     while (queue.length) {
       const it = queue.shift()
-      let best = null
-      try { best = await searchMatch(username, it.name, it.singer) } catch (e) {}
-      results.push({ it, best })
+      try {
+        const c = await searchMdlBest(it.name, it.singer)
+        if (!c) { notFound.push({ name: it.name || '', singer: it.singer || '' }); continue }
+        await mdlDownload(c)
+        queued++
+      } catch (e) {
+        notFound.push({ name: it.name || '', singer: it.singer || '' })
+      }
     }
   })
   await Promise.all(workers)
-  const tracks = results.filter(x => x.best).map(x => x.best)
-  const notFound = results.filter(x => !x.best).map(x => ({ name: (x.it && x.it.name) || '', singer: (x.it && x.it.singer) || '' })).filter(x => x.name)
-  let taskIds = []
-  if (tracks.length) {
-    const r = await ma(username, '/api/download', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ items: tracks, playlistGuid: '', playlistName: '' }),
-    })
-    const j = await r.json().catch(() => ({}))
-    if (!r.ok) throw new Error(j.detail || ('下载请求失败 ' + r.status))
-    taskIds = j.taskIds || []
-  }
-  return { ok: true, queued: tracks.length, notFound, taskIds }
+  return { ok: true, queued, notFound, taskIds: [] }
 }
 
-/** 歌单（如 我的收藏）→ 飞牛音乐歌单：库里有的直接加，缺的自动下载后入单 */
+/** 歌单 → 飞牛音乐歌单：曲库已有直接加；缺的后台下载，等飞牛扫到再自动加入 */
 export async function nasPlaylist(username, playlistName, items) {
-  username = String(username || '').trim()
-  if (!username) throw new Error('请先在音乐设置里填写飞牛音乐账号')
   const name = String(playlistName || '我的收藏').trim()
   if (!Array.isArray(items) || !items.length) throw new Error('没有歌曲')
-  await login(username)
-
-  const plsRes = await ma(username, '/api/playlists')
-  const pls = await plsRes.json().catch(() => ({}))
-  let target = (pls.items || []).find(p => p && p.source !== 'local' && p.name === name && !p.readonly)
-
+  if (!FNOS_TOKEN) throw new Error('未配置飞牛音乐 token')
+  const pls = await fnosPlaylists()
+  let target = pls.find(p => p && p.name === name && !String(p.guid || '').startsWith('online:'))
   if (!target) {
-    const c = await ma(username, '/api/playlist/create', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, syncToFnos: true }),
-    })
-    const cj = await c.json().catch(() => ({}))
-    if (!c.ok) throw new Error(cj.detail || ('新建歌单失败 ' + c.status))
-    const pls2 = await (await ma(username, '/api/playlists')).json().catch(() => ({}))
-    target = (pls2.items || []).find(p => p && p.source !== 'local' && p.name === name)
-    if (!target) throw new Error('新建歌单后没找到该歌单')
+    const c = await fnosCreatePlaylist(name)
+    target = { guid: c && c.guid, name: (c && c.name) || name }
+    if (!target.guid) throw new Error('新建歌单失败')
   }
+  let have = new Set()
+  try { (await fnosPlaylistTracks(target.guid)).forEach(t => have.add(norm2(t.title))) } catch (e) {}
 
-  const payloadItems = items.map(x => ({
-    title: x.name || '', artist: x.singer || '', duration: Number(x.seconds) || 0,
-  })).filter(x => x.title)
-  const addRes = await ma(username, '/api/playlist/add', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ playlistGuid: target.guid, items: payloadItems }),
-  })
-  const addJson = await addRes.json().catch(() => ({}))
-  if (!addRes.ok) throw new Error(addJson.detail || ('加歌单失败 ' + addRes.status))
+  let added = 0
+  let existing = 0
+  const downloading = []
+  const toAdd = []
+  for (const it of items) {
+    const nm = norm2(it.name)
+    if (have.has(nm)) { existing++; continue }
+    let best = null
+    try {
+      best = pickFnos(await fnosSearchTracks([it.name, it.singer].filter(Boolean).join(' ')), it.name, it.singer)
+    } catch (e) {}
+    if (best) { toAdd.push(best.guid); have.add(nm) }
+    else downloading.push(it)
+  }
+  if (toAdd.length) { await fnosAddTracks(target.guid, toAdd); added = toAdd.length }
 
-  const missing = addJson.missingTracks || []
-  let taskIds = []
-  if (missing.length) {
-    /* 注意：missingTracks 只带 title/artist，没有 provider/id —— 直接丢给 /api/download 会下载失败（任务卡 running）。
-       必须先按歌名+歌手搜一次，拿到带 provider/id 的可下载 Track。 */
-    const queue = missing.slice()
-    const found = []
-    const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
-      while (queue.length) {
-        const it = queue.shift()
-        let best = null
-        try { best = await searchMatch(username, it.title || it.name, it.artist || it.singer || '') } catch (e) {}
-        if (best) found.push(best)
-      }
-    })
-    await Promise.all(workers)
-    if (found.length) {
-      const d = await ma(username, '/api/download', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: found, playlistGuid: target.guid, playlistName: name }),
-      })
-      const dj = await d.json().catch(() => ({}))
-      taskIds = dj.taskIds || []
-    }
+  const taskIds = []
+  for (const it of downloading) {
+    const t = newTask(it.name || '', it.singer || '')
+    taskIds.push(t.id)
+    runPlaylistTask(t, target.guid, it)
   }
   return {
-    ok: true,
-    playlistName: target.name || name,
-    playlistGuid: target.guid,
-    added: (addJson.added || []).length,
-    existing: (addJson.existing || []).length,
-    downloading: missing.length,
-    taskIds,
+    ok: true, playlistName: target.name || name, playlistGuid: target.guid,
+    added, existing, downloading: downloading.length, taskIds,
   }
 }
 
-/** 下载任务状态（看哪些还没下完/失败） */
-export async function nasTasks(username) {
-  username = String(username || '').trim()
-  if (!username) throw new Error('请先在音乐设置里填写飞牛音乐账号')
-  const r = await ma(username, '/api/tasks')
-  const j = await r.json().catch(() => ({}))
-  if (!r.ok) throw new Error(j.detail || ('读取任务失败 ' + r.status))
-  return {
-    ok: true,
-    items: (j.items || []).map(t => ({
-      id: t.id, status: t.status, title: (t.track || {}).title || '', artist: (t.track || {}).artist || '',
-      error: t.error || '',
-    })),
+async function runPlaylistTask(t, playlistGuid, it) {
+  try {
+    const c = await searchMdlBest(it.name, it.singer)
+    if (!c) throw new Error('没搜到可下载的音源')
+    await mdlDownload(c)
+    let best = null
+    for (let i = 0; i < 30; i++) {
+      await sleep(5000)
+      try {
+        best = pickFnos(await fnosSearchTracks([it.name, it.singer].filter(Boolean).join(' ')), it.name, it.singer)
+      } catch (e) {}
+      if (best) break
+    }
+    if (!best) throw new Error('下载后飞牛曲库还没扫到（稍后可再导一次）')
+    await fnosAddTracks(playlistGuid, [best.guid])
+    t.status = 'done'
+  } catch (e) {
+    t.status = 'failed'
+    t.error = e.message || String(e)
   }
+  saveTasks()
+}
+
+/** 后台任务状态（看哪些还没下完/失败） */
+export async function nasTasks(username) {
+  const items = [...tasks.values()].sort((a, b) => b.created - a.created).slice(0, 80)
+    .map(t => ({ id: t.id, status: t.status, title: t.title, artist: t.artist, error: t.error || '' }))
+  return { ok: true, items }
 }
