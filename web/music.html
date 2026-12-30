@@ -337,13 +337,13 @@ function renderFavCharts(){
     return `<div class="favrow">
       <div class="fi" data-chart="${i}"><b>${esc(c.name)}</b><span>${esc(SRC_NAMES[c.source]||c.source||'')}${typeof c.count==='number'?(' · '+c.count+' 首'):''}</span></div>
       <button class="fbtn2" data-fplay="${i}">▶ 播放</button>
-      ${sc?`<button class="fbtn2 imp on" data-fnun="${i}">✓ 已同步</button>`:`<button class="fbtn2 imp" data-fimp="${i}">⇩ 飞牛</button>`}
+      ${sc?`<button class="fbtn2 imp" data-fnimp2="${i}">⇩ 补全</button><button class="fbtn2 imp on" data-fnun="${i}">✓ 已同步</button>`:`<button class="fbtn2 imp" data-fimp="${i}">⇩ 飞牛</button>`}
     </div>`;
   }).join('');
   $('songsList').innerHTML = likedHeadHtml() + body;
   /* 没缓存的榜单：后台查一次歌曲数并回填 */
   favCharts.forEach((c,i)=>{
-    if(typeof c.count==='number') return;
+    if(typeof c.count==='number' && c.count>0) return;
     fetch('/api/music/chart?id='+encodeURIComponent(c.id)+'&source='+encodeURIComponent(c.source))
       .then(r=>r.json()).then(r=>{
         if(!r || !r.ok) return;
@@ -474,6 +474,8 @@ $('songsCol').addEventListener('click',e=>{
   if(tp){ makeFavPlaylist(); return; }
   const unf=e.target.closest('#unFnFav');
   if(unf){ cancelFavSync(); return; }
+  const fimp2=e.target.closest('[data-fnimp2]');
+  if(fimp2){ importFavChart(Number(fimp2.dataset.fnimp2)); return; }
   const fnun=e.target.closest('[data-fnun]');
   if(fnun){ cancelChartSync(Number(fnun.dataset.fnun)); return; }
   const fndel=e.target.closest('[data-fndel]');
@@ -683,6 +685,7 @@ async function importFavChart(i){
     dlClientBusy='正在导入「'+esc(plName)+'」到飞牛…'; pollDl();
     const p=await fetch('/api/music/nas/playlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:fUser, name:plName, items:list})}).then(r=>r.json());
     if(!p.ok) throw new Error(p.error||'导入失败');
+    c.count=list.length; store.set('hh-fav-charts', favCharts);
     const st=getSync(); st.charts=st.charts||{}; st.charts[c.source+':'+c.id]={guid:p.playlistGuid||'', name:p.playlistName||plName, at:Date.now()}; setSync(st);
     toast('已同步飞牛歌单「'+p.playlistName+'」：新增 '+p.added+' 首，已有 '+p.existing+' 首，下载中 '+p.downloading+' 首');
     if(likedMode && favTab==='charts') renderFavCharts();
