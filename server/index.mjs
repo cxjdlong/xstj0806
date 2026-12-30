@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url'
 import { searchWy, getCharts, getChart, getLyric, CHART_SOURCES } from './music.mjs'
 import { getLx } from './lx.mjs'
 import { getNas } from './nas.mjs'
+import { nasImport, nasPlaylist, nasTasks } from './music-nas.mjs'
 
 const DRAMA_BASE = process.env.DRAMA_BASE || 'http://192.168.10.10:19131'
 
@@ -44,6 +45,14 @@ function sendJson(res, code, data) {
     'Access-Control-Allow-Origin': '*',
   })
   res.end(body)
+}
+
+function readBody(req) {
+  return new Promise((resolve) => {
+    let d = ''
+    req.on('data', (c) => { d += c; if (d.length > 2 * 1024 * 1024) { try { req.destroy() } catch (e) {} } })
+    req.on('end', () => resolve(d))
+  })
 }
 
 async function handleApi(req, res, url) {
@@ -109,6 +118,23 @@ async function handleApi(req, res, url) {
         singer: q.get('singer') || '',
       }))
       return sendJson(res, 200, { ok: true, ...data })
+    }
+
+    if (p === '/api/music/nas/import' && req.method === 'POST') {
+      let j = {}
+      try { j = JSON.parse((await readBody(req)) || '{}') } catch (e) { return sendJson(res, 400, { ok: false, error: '参数错误' }) }
+      const out = await nasImport(j.username, j.items || [])
+      return sendJson(res, 200, out)
+    }
+    if (p === '/api/music/nas/playlist' && req.method === 'POST') {
+      let j = {}
+      try { j = JSON.parse((await readBody(req)) || '{}') } catch (e) { return sendJson(res, 400, { ok: false, error: '参数错误' }) }
+      const out = await nasPlaylist(j.username, j.name || '我的收藏', j.items || [])
+      return sendJson(res, 200, out)
+    }
+    if (p === '/api/music/nas/tasks') {
+      const out = await nasTasks(url.searchParams.get('username') || '')
+      return sendJson(res, 200, out)
     }
 
     if (p.startsWith('/api/drama/')) {
