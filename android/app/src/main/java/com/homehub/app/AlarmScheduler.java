@@ -55,7 +55,8 @@ public final class AlarmScheduler {
                 try {
                     /* setAlarmClock = 系统闹钟级别：Doze 不推迟（配合 USE_EXACT_ALARM 权限，Android 14 也能精确） */
                     PendingIntent show = PendingIntent.getActivity(ctx, id.hashCode() + 7,
-                            new Intent(ctx, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), flags);
+                            new Intent(ctx, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                    .putExtra("alarm", true), flags);
                     am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, show), pi);
                 } catch (Exception e) {
                     try { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi); }

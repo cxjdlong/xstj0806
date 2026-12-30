@@ -182,10 +182,11 @@ function openEdit(m){
     <div class="frow"><label>标题</label><input id="fTitle" placeholder="要记什么（可不填）" value="${esc(v.title||'')}"></div>
     <textarea class="content" id="fContent" placeholder="写点内容…">${esc(v.content||'')}</textarea>
     <div class="swrow"><span>设闹钟提醒</span><label class="switch"><input type="checkbox" id="fRemOn" ${v.remindAt?'checked':''}><i></i></label></div>
+    <div class="swrow"><span style="color:#5b7cff;font-size:13px" onclick="ringTest()">🔔 试响一次（验证锁屏/后台响铃）</span></div>
     <div id="remRow" class="${v.remindAt?'':'hide'}">
       <div class="frow"><label>提醒时间</label><input type="datetime-local" id="fRemAt" value="${v.remindAt?toLocalInput(v.remindAt):toLocalInput(Date.now()+3600000)}"></div>
     </div>
-    <div class="tip">提醒按整分算（选 9:15 就 9:15 准点响，秒数归零）。App 内到点弹通知+响铃，锁屏/后台一样；需要允许通知权限。</div>
+    <div class="tip">提醒按整分算（选 9:15 就 9:15 准点响，秒数归零）。App 内到点是前台服务循环响铃+震动（最长 120 秒，点「停止」或打开 App 停），锁屏/后台/放歌时都响；放歌时铃声会盖过音乐。</div>
     <div class="btn-row">${isNew?'':'<button class="del-btn" id="fDel">删除</button>'}<button class="save-btn" id="fSave">保存</button></div>`;
   $('fRemOn').onchange=()=>{ $('remRow').classList.toggle('hide', !$('fRemOn').checked); };
   $('fSave').onclick=()=>{
@@ -313,6 +314,11 @@ function beep(){
     }
     setTimeout(()=>{ try{ctx.close()}catch(e){} }, 2000);
   }catch(e){}
+}
+function ringTest(){
+  const N=window.HomeHubNative;
+  if(N && typeof N.ringTest==='function'){ N.ringTest(); toast('已开始试响，可立刻锁屏/切后台验证'); }
+  else { beep(); toast('浏览器里只能页面打开时响，装 App 才能后台/锁屏响'); }
 }
 function checkDue(){
   const now=Date.now(); let changed=false;

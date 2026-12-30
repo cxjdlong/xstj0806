@@ -79,6 +79,8 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        handleAlarmIntent(getIntent());
+
         web = new WebView(this);
         setContentView(web);
 
@@ -227,6 +229,20 @@ public class MainActivity extends Activity {
                                         Uri.parse("package:" + getPackageName())));
                             } catch (Exception e) { }
                         }
+                    } catch (Exception e) { }
+                }});
+            }
+
+            /** 试响：立刻按闹钟方式响 120 秒（验证后台/锁屏响铃） */
+            @android.webkit.JavascriptInterface
+            public void ringTest() {
+                runOnUiThread(new Runnable() { public void run() {
+                    try {
+                        Intent si = new Intent(MainActivity.this, AlarmService.class);
+                        si.putExtra("title", "闹钟试响");
+                        si.putExtra("body", "能听到铃声/震动就说明响铃正常");
+                        si.putExtra("id", 9999);
+                        if (Build.VERSION.SDK_INT >= 26) startForegroundService(si); else startService(si);
                     } catch (Exception e) { }
                 }});
             }
@@ -497,6 +513,29 @@ public class MainActivity extends Activity {
                         }
                     }
                 });
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleAlarmIntent(intent);
+    }
+
+    /** 点闹钟通知进来：停止响铃 + 亮屏/锁屏上直接显示 */
+    private void handleAlarmIntent(Intent intent) {
+        try {
+            if (intent == null || !intent.getBooleanExtra("alarm", false)) return;
+            try { startService(new Intent(this, AlarmService.class).setAction(AlarmService.ACTION_STOP)); } catch (Exception e) { }
+            try {
+                getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                        | android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                if (Build.VERSION.SDK_INT >= 27) {
+                    setShowWhenLocked(true);
+                    setTurnScreenOn(true);
+                }
+            } catch (Exception e) { }
+        } catch (Exception e) { }
     }
 
     @Override

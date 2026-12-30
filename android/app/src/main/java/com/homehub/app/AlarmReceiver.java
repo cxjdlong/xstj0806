@@ -12,7 +12,9 @@ import android.media.RingtoneManager;
 import android.os.Build;
 
 /**
- * 备忘/闹钟提醒：AlarmManager 触发的广播接收器 → 发高优先级通知（锁屏可见 + 默认闹铃 + 全屏意图）。
+ * 备忘/闹钟提醒：AlarmManager 触发的广播接收器。
+ * 主路径 = 拉起 AlarmService（前台服务：循环响铃 + 震动 + 锁屏全屏通知），后台/锁屏必响；
+ * 起不来时退回普通高优先级通知（兜底）。
  */
 public class AlarmReceiver extends BroadcastReceiver {
 
@@ -21,9 +23,26 @@ public class AlarmReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context ctx, Intent intent) {
         try {
-            String title = intent.getStringExtra("title");
-            String body = intent.getStringExtra("body");
-            int nid = intent.getIntExtra("id", 0);
+            if (intent != null && AlarmService.ACTION_STOP.equals(intent.getAction())) {
+                try { ctx.startService(new Intent(ctx, AlarmService.class).setAction(AlarmService.ACTION_STOP)); } catch (Exception e) { }
+                return;
+            }
+            String title = intent == null ? null : intent.getStringExtra("title");
+            String body = intent == null ? null : intent.getStringExtra("body");
+            int nid = intent == null ? 0 : intent.getIntExtra("id", 0);
+
+            /* ① 主路径：前台响铃服务（不受通知权限限制，循环响铃） */
+            try {
+                Intent si = new Intent(ctx, AlarmService.class);
+                si.putExtra("title", (title == null || title.isEmpty()) ? "备忘录提醒" : title);
+                si.putExtra("body", body == null ? "" : body);
+                si.putExtra("id", nid);
+                if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(si);
+                else ctx.startService(si);
+                return;
+            } catch (Exception e) { }
+
+            /* ② 兜底：普通高优先级通知 */
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
 
@@ -41,6 +60,7 @@ public class AlarmReceiver extends BroadcastReceiver {
 
             Intent open = new Intent(ctx, MainActivity.class);
             open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            open.putExtra("alarm", true);
             int flags = PendingIntent.FLAG_UPDATE_CURRENT;
             if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
             PendingIntent pi = PendingIntent.getActivity(ctx, nid, open, flags);
