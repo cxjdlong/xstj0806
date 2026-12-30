@@ -140,6 +140,15 @@ function toLocalInput(ts){ const d=new Date(ts||Date.now()); const p=n=>String(n
 /* 提醒时间一律取「整分」：秒/毫秒清 0，设 9:15 就是 9:15:00.000 准点响 */
 const MIN_MS=60000;
 function floorMin(ts){ return Math.floor((Number(ts)||0)/MIN_MS)*MIN_MS; }
+/* 新建提醒的默认时间：下一个 10 分钟整（当天的，不跨天） */
+function nextSlot(){
+  const now=Date.now();
+  const step=10*MIN_MS;
+  let t=Math.ceil((now+1000)/step)*step;
+  const d=new Date(t), n=new Date(now);
+  if(d.getDate()!==n.getDate()) t=Math.floor(now/MIN_MS)*MIN_MS;   /* 跨天就退回当前整分 */
+  return t;
+}
 
 /* ---------- 排查日志：把关键状态回报到服务器 /api/hh/alarm-log ---------- */
 function alog(ev, extra){
@@ -197,7 +206,7 @@ function openEdit(m){
     <div class="swrow"><span>设闹钟提醒</span><label class="switch"><input type="checkbox" id="fRemOn" ${v.remindAt?'checked':''}><i></i></label></div>
     <div class="swrow"><span style="color:#5b7cff;font-size:13px" onclick="ringTest()">🔔 试响一次（验证锁屏/后台响铃）</span></div>
     <div id="remRow" class="${v.remindAt?'':'hide'}">
-      <div class="frow"><label>提醒时间</label><input type="datetime-local" id="fRemAt" value="${v.remindAt?toLocalInput(v.remindAt):toLocalInput(Date.now()+3600000)}"></div>
+      <div class="frow"><label>提醒时间</label><input type="datetime-local" id="fRemAt" value="${v.remindAt?toLocalInput(v.remindAt):toLocalInput(nextSlot())}"></div>
     </div>
     <div class="tip">锁屏/后台不响，多半是手机把 App 杀了：去「手机管家 → 后台管理/自启动」把本 App 设为<b>允许后台运行 + 允许自启动</b>，并在电池设置里关闭对本 App 的省电优化。<span style="color:#5b7cff;text-decoration:underline" onclick="openAppSettings()">打开系统设置 ›</span></div>
     <div class="tip">提醒按整分算（选 9:15 就 9:15 准点响，秒数归零）。App 内到点是前台服务循环响铃+震动（最长 120 秒，点「停止」或打开 App 停），锁屏/后台/放歌时都响；放歌时铃声会盖过音乐。</div>

@@ -237,15 +237,32 @@ public class MainActivity extends Activity {
             @android.webkit.JavascriptInterface
             public void requestBatteryOpt() {
                 runOnUiThread(new Runnable() { public void run() {
-                    try {
-                        Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                                Uri.parse("package:" + getPackageName()));
-                        startActivity(i);
-                    } catch (Exception e) {
+                    boolean opened = false;
+                    String[] actions = new String[]{
+                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS,
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+                    };
+                    for (String act : actions) {
                         try {
-                            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
-                        } catch (Exception e2) { }
+                            Intent i = new Intent(act);
+                            if (Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS.equals(act)
+                                    || Settings.ACTION_APPLICATION_DETAILS_SETTINGS.equals(act)) {
+                                i.setData(Uri.parse("package:" + getPackageName()));
+                            }
+                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(i);
+                            opened = true;
+                            Diag.write(MainActivity.this, "ui", "batteryOpt page=" + act);
+                            break;
+                        } catch (Exception e) {
+                            Diag.write(MainActivity.this, "ui", "batteryOpt fail " + act + " " + e.getClass().getSimpleName());
+                        }
                     }
+                    try {
+                        Toast.makeText(MainActivity.this, opened ? "请在系统页面里允许本应用后台/不优化"
+                                : "该机型无此入口：请到 设置→电池→耗电管理 手动给本应用放行", Toast.LENGTH_LONG).show();
+                    } catch (Exception e) { }
                 }});
             }
 

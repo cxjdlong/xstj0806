@@ -68,17 +68,17 @@ public final class AlarmRinger {
             }
         } catch (Throwable e) { Diag.write(app, "ringer", "audio ERR " + e); }
 
-        /* 3) 播放：系统闹铃 → 系统铃声 → App 自带 alarm.wav */
-        boolean ok = startPlayer(app, alarmUri);
+        /* 3) 播放：内置 alarm.wav（必定有声音，MEIZU 的系统 alarm_alert 可能是空文件）→ 系统闹铃 → 系统铃声 */
+        boolean ok = false;
+        try {
+            Uri raw = Uri.parse("android.resource://" + app.getPackageName() + "/" + R.raw.alarm);
+            ok = startPlayer(app, raw);
+            Diag.write(app, "ringer", "try builtin=" + ok);
+        } catch (Throwable e) { Diag.write(app, "ringer", "builtin uri ERR " + e); }
+        if (!ok) ok = startPlayer(app, alarmUri);
         if (!ok) {
             Uri ring = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
             if (ring != null) ok = startPlayer(app, ring);
-        }
-        if (!ok) {
-            try {
-                Uri raw = Uri.parse("android.resource://" + app.getPackageName() + "/" + R.raw.alarm);
-                ok = startPlayer(app, raw);
-            } catch (Throwable e) { Diag.write(app, "ringer", "raw uri ERR " + e); }
         }
         if (!ok) {
             /* 4) 最后兜底：ToneGenerator 循环哔声（不经 MediaPlayer） */
