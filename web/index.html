@@ -217,7 +217,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
         </div>
       </div>
 
-      <div class="card" id="ai" data-col="F">
+      <div class="card" id="ai" data-col="L">
         <div class="chead">
           <div class="ic" style="background:linear-gradient(140deg,#7c5cff,#4f46e5)"><svg viewBox="0 0 24 24" stroke="#fff"><path d="M12 3l1.8 4.7L18.5 9.5 13.8 11.3 12 16 10.2 11.3 5.5 9.5 10.2 7.7z"/></svg></div>
           <h2>备忘录</h2>
@@ -317,7 +317,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     if(o&&Array.isArray(o.order)&&o.order.length===DEF_ORDER.length&&o.order.every(id=>el(id))) order=o.order;
     if(o&&o.h) Object.keys(DEF_H).forEach(id=>{ if(typeof o.h[id]==='number') hs[id]=o.h[id]; });
     if(hs.music<196) hs.music=196;
-    if(o&&o.cols) Object.keys(o.cols).forEach(id=>{ const c=el(id); if(c&&(o.cols[id]==='L'||o.cols[id]==='R')&&c.dataset.col!=='F') c.dataset.col=o.cols[id]; });
+    if(o&&o.cols) Object.keys(o.cols).forEach(id=>{ const c=el(id); if(c&&(o.cols[id]==='L'||o.cols[id]==='R')&&id!=='hero') c.dataset.col=o.cols[id]; });
   }catch(e){}
 
   cards.forEach(c=>{
