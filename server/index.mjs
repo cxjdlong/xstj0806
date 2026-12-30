@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url'
 import { searchWy, getCharts, getChart, getLyric, CHART_SOURCES } from './music.mjs'
 import { getLx } from './lx.mjs'
 import { getNas } from './nas.mjs'
-import { nasImport, nasPlaylist, nasTasks } from './music-nas.mjs'
+import { nasImport, nasPlaylist, nasTasks, nasLibrary, nasLibraryDelete, nasLibraryDups, nasLibraryDedup } from './music-nas.mjs'
 
 const DRAMA_BASE = process.env.DRAMA_BASE || 'http://192.168.10.10:19131'
 
@@ -131,6 +131,23 @@ async function handleApi(req, res, url) {
       try { j = JSON.parse((await readBody(req)) || '{}') } catch (e) { return sendJson(res, 400, { ok: false, error: '参数错误' }) }
       const out = await nasPlaylist(j.username, j.name || '我的收藏', j.items || [])
       return sendJson(res, 200, out)
+    }
+    if (p === '/api/music/nas/library') {
+      const q = url.searchParams
+      const out = await nasLibrary(Number(q.get('page')) || 1, Number(q.get('size')) || 30, q.get('q') || '')
+      return sendJson(res, 200, out)
+    }
+    if (p === '/api/music/nas/library/delete' && req.method === 'POST') {
+      let j = {}
+      try { j = JSON.parse((await readBody(req)) || '{}') } catch (e) { return sendJson(res, 400, { ok: false, error: '参数错误' }) }
+      const out = await nasLibraryDelete(j.key, !!j.confirm)
+      return sendJson(res, 200, out)
+    }
+    if (p === '/api/music/nas/library/dups') {
+      return sendJson(res, 200, await nasLibraryDups())
+    }
+    if (p === '/api/music/nas/library/dedup' && req.method === 'POST') {
+      return sendJson(res, 200, await nasLibraryDedup())
     }
     if (p === '/api/music/nas/tasks') {
       const out = await nasTasks(url.searchParams.get('username') || '')

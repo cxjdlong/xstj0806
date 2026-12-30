@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>乐享生活 · 备忘录</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%233b82f6'/%3E%3Cpath d='M5 12l7-6 7 6v7h-5v-5h-4v5H5z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --txt:#1c2433;--sub:#8993a4;--line:#edf0f5;--card:#fff;
+  --accent:#3b82f6;--accent2:#2563eb;--accent-soft:#e4eeff;
+  --shadow:0 8px 22px rgba(28,52,97,.07), 0 1px 2px rgba(28,52,97,.04);
+}
+html,body{margin:0;padding:0;height:100%}
+body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
+  color:var(--txt);background:transparent;padding:0;display:flex;justify-content:center}
+.phone{width:min(430px,100%);margin:0 auto;height:100vh;height:100dvh;border-radius:0;
+  position:relative;overflow:hidden;display:flex;flex-direction:column;padding:14px 12px 0;
+  background:linear-gradient(180deg,#f6f9ff 0%,#ffffff 38%);border:1px solid rgba(28,52,97,.05)}
+.topbar{display:flex;align-items:center;gap:8px;padding:4px 4px 10px;flex:none;z-index:5}
+.topbar h1{margin:0;font-size:21px;font-weight:700;margin-right:auto;letter-spacing:.5px}
+.tbtn{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:#fff;box-shadow:var(--shadow);color:#3d4759;border:0;cursor:pointer;flex:none;font-size:20px;line-height:1;font-weight:700}
+.tbtn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.scroll{flex:1;overflow-y:auto;overflow-x:hidden;padding-bottom:150px;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.card{background:#fff;border-radius:18px;box-shadow:var(--shadow);padding:14px;margin-bottom:10px}
+.memo{background:#fff;border-radius:16px;box-shadow:var(--shadow);padding:13px 14px;margin-bottom:10px;cursor:pointer}
+.memo .mt{display:flex;align-items:center;gap:8px}
+.memo .mt b{font-size:14.5px;font-weight:700;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.memo .mt .tm{flex:none;font-size:10.5px;color:#b07a10;background:#fff3d9;border-radius:999px;padding:3px 8px;font-weight:700}
+.memo .mt .tm.over{color:#9aa3b2;background:#f2f5fa}
+.memo .mc{font-size:12.5px;color:#5d6979;line-height:1.6;margin-top:5px;white-space:pre-wrap;word-break:break-word;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.memo .mt2{font-size:10.5px;color:#a9b2c1;margin-top:7px}
+.empty{padding:60px 10px;text-align:center;color:#9aa3b2;font-size:13px;line-height:2}
+.empty b{display:block;font-size:15px;color:#6b7688;margin-bottom:4px}
+/* sheet */
+.mask{position:fixed;inset:0;background:rgba(20,30,50,.36);opacity:0;pointer-events:none;transition:.2s;z-index:60}
+.mask.show{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:50%;bottom:0;transform:translate(-50%,110%);width:min(430px,100%);max-height:86vh;background:#fff;
+  border-radius:22px 22px 0 0;box-shadow:0 -8px 30px rgba(28,52,97,.16);z-index:70;display:flex;flex-direction:column;transition:transform .26s ease}
+.sheet.show{transform:translate(-50%,0)}
+.sh-h{display:flex;align-items:center;padding:16px 16px 6px;flex:none}
+.sh-h b{font-size:16px;font-weight:700;margin-right:auto}
+.sh-x{width:28px;height:28px;border-radius:50%;border:0;background:#f2f5fa;color:#6b7688;font-size:16px;cursor:pointer}
+.sh-b{padding:4px 16px 20px;overflow-y:auto;scrollbar-width:none}
+.sh-b::-webkit-scrollbar{display:none}
+.frow{display:flex;align-items:center;gap:8px;margin:10px 0}
+.frow label{width:64px;font-size:12.5px;color:var(--sub);flex:none}
+.frow input{flex:1;min-width:0;border:0;outline:0;background:#f4f7fb;border-radius:11px;padding:10px 12px;font-size:14px;color:var(--txt);font-family:inherit}
+textarea.content{width:100%;min-height:110px;border:0;outline:0;background:#f4f7fb;border-radius:12px;padding:11px 12px;font-size:13.5px;color:var(--txt);font-family:inherit;line-height:1.6;resize:vertical}
+.swrow{display:flex;align-items:center;gap:8px;margin:12px 0 6px;font-size:13px;color:#3f4a5c}
+.swrow span{flex:1}
+.switch{position:relative;width:46px;height:26px;flex:none}
+.switch input{display:none}
+.switch i{position:absolute;inset:0;background:#dfe4ee;border-radius:999px;transition:.2s;cursor:pointer}
+.switch i::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:.2s}
+.switch input:checked+i{background:#5d8ef5}
+.switch input:checked+i::after{transform:translateX(20px)}
+.tip{font-size:11.5px;color:var(--sub);line-height:1.6;margin:4px 0 10px}
+.btn-row{display:flex;gap:10px;margin-top:14px}
+.save-btn{flex:1;border:0;border-radius:14px;padding:12px;font-size:14px;font-weight:700;color:#fff;
+  background:linear-gradient(140deg,#4f9bff,#2563eb);box-shadow:0 8px 18px rgba(37,99,235,.32);cursor:pointer;font-family:inherit}
+.del-btn{flex:none;width:84px;border:0;border-radius:14px;padding:12px;font-size:14px;font-weight:700;color:#e5534b;background:#fdeceb;cursor:pointer;font-family:inherit}
+.toast{position:absolute;left:50%;bottom:96px;transform:translateX(-50%) translateY(6px);background:rgba(28,36,51,.88);
+  color:#fff;font-size:12px;padding:8px 14px;border-radius:999px;opacity:0;pointer-events:none;transition:.2s;z-index:40;max-width:82%;text-align:center;white-space:pre-wrap}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.hide{display:none!important}
+/* tabbar */
+.tabbar{position:absolute;left:0;right:0;bottom:0;height:70px;background:rgba(255,255,255,.94);
+  backdrop-filter:blur(14px);border-top:1px solid #eef1f6;display:grid;grid-template-columns:repeat(5,1fr);
+  align-items:center;padding:0 6px 6px;z-index:10}
+.tab{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10.5px;color:#a3acbb;cursor:pointer;text-decoration:none}
+.tab svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tab.on{color:var(--accent2);font-weight:700}
+.tab.ai{position:relative}
+.tab.ai .big{width:52px;height:52px;border-radius:50%;background:linear-gradient(150deg,#4f9bff,var(--accent2));
+  display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px;font-weight:800;letter-spacing:0;
+  box-shadow:0 10px 22px rgba(37,99,235,.40);margin-top:-22px;border:4px solid #fff}
+</style>
+</head>
+<body>
+<div class="phone" id="phone">
+  <div class="topbar">
+    <h1>备忘录</h1>
+    <button class="tbtn" id="btnAdd" aria-label="新建备忘">＋</button>
+  </div>
+
+  <div class="scroll" id="scroll">
+    <div id="list"></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="tabbar">
+    <a class="tab" href="index.html"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>首页</a>
+    <a class="tab" href="ledger.html"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 9h6M9 13h4"/></svg>记账</a>
+    <a class="tab ai on" href="memo.html"><div class="big">记</div></a>
+    <a class="tab" href="music.html"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/></svg>音乐</a>
+    <a class="tab" href="drama.html"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v14M16 5v14M3 9.5h5M3 14.5h5M16 9.5h5M16 14.5h5"/></svg>短剧</a>
+  </div>
+
+  <div class="mask" id="mask"></div>
+  <div class="sheet" id="sheet">
+    <div class="sh-h"><b id="shTitle">新建备忘</b><button class="sh-x" id="shClose" aria-label="关闭">×</button></div>
+    <div class="sh-b" id="shBody"></div>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const KEY='hh-memos';
+const store={
+  get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+};
+let memos=store.get(KEY,[])||[];
+let toastTimer=null;
+function toast(msg,ms){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'), ms||2200); }
+function esc(s){ return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])) }
+function save(){ store.set(KEY, memos); }
+
+function fmtTime(ts){
+  const d=new Date(ts), n=new Date();
+  const p=x=>String(x).padStart(2,'0');
+  const hm=p(d.getHours())+':'+p(d.getMinutes());
+  if(d.getFullYear()===n.getFullYear() && d.getMonth()===n.getMonth() && d.getDate()===n.getDate()) return '今天 '+hm;
+  return (d.getMonth()+1)+'月'+d.getDate()+'日 '+hm;
+}
+function toLocalInput(ts){ const d=new Date(ts||Date.now()); const p=n=>String(n).padStart(2,'0');
+  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes()); }
+
+/* ---------- 原生闹钟同步（App 内使用：AlarmManager 到点通知，锁屏可见） ---------- */
+function syncAlarms(){
+  try{
+    const N=window.HomeHubNative;
+    if(!N || typeof N.setAlarms!=='function') return;
+    const list=memos.filter(m=>m.remindAt && !m.notifiedAt).map(m=>({ id:m.id, title:m.title||'备忘录提醒', body:m.content||'', at:m.remindAt }));
+    N.setAlarms(JSON.stringify(list));
+  }catch(e){}
+}
+
+/* ---------- 列表 ---------- */
+function render(){
+  const arr=memos.slice().sort((a,b)=>{
+    // 未到期的排前面（最近的在前），已过期的按时间倒序
+    const an=a.remindAt||0, bn=b.remindAt||0;
+    return (bn-an) || ((b.updatedAt||0)-(a.updatedAt||0));
+  });
+  if(!arr.length){
+    $('list').innerHTML='<div class="empty"><b>还没有备忘</b>点右上角 ＋ 记一条<br>可设置提醒时间，到点会响铃提醒</div>';
+    return;
+  }
+  const now=Date.now();
+  $('list').innerHTML=arr.map(m=>{
+    const tm = m.remindAt ? `<span class="tm${m.remindAt<now?' over':''}">⏰ ${fmtTime(m.remindAt)}</span>` : '';
+    const body = m.content ? `<div class="mc">${esc(m.content)}</div>` : '';
+    const upd = `<div class="mt2">${fmtTime(m.updatedAt||m.createdAt||now)}</div>`;
+    return `<div class="memo" data-id="${esc(m.id)}"><div class="mt"><b>${esc(m.title||'（无标题）')}</b>${tm}</div>${body}${upd}</div>`;
+  }).join('');
+}
+
+/* ---------- 编辑弹层 ---------- */
+function openSheet(){ $('mask').classList.add('show'); $('sheet').classList.add('show'); }
+function closeSheet(){ $('mask').classList.remove('show'); $('sheet').classList.remove('show'); }
+$('mask').onclick=closeSheet; $('shClose').onclick=closeSheet;
+
+function openEdit(m){
+  const isNew=!m;
+  const v = m || { title:'', content:'', remindAt:null };
+  $('shTitle').textContent = isNew ? '新建备忘' : '修改备忘';
+  $('shBody').innerHTML=`
+    <div class="frow"><label>标题</label><input id="fTitle" placeholder="要记什么（可不填）" value="${esc(v.title||'')}"></div>
+    <textarea class="content" id="fContent" placeholder="写点内容…">${esc(v.content||'')}</textarea>
+    <div class="swrow"><span>设闹钟提醒</span><label class="switch"><input type="checkbox" id="fRemOn" ${v.remindAt?'checked':''}><i></i></label></div>
+    <div id="remRow" class="${v.remindAt?'':'hide'}">
+      <div class="frow"><label>提醒时间</label><input type="datetime-local" id="fRemAt" value="${v.remindAt?toLocalInput(v.remindAt):toLocalInput(Date.now()+3600000)}"></div>
+    </div>
+    <div class="tip">到点会弹出通知并响铃（App 锁屏/后台也一样）；需要允许通知权限。打开 App 时也会补检查。</div>
+    <div class="btn-row">${isNew?'':'<button class="del-btn" id="fDel">删除</button>'}<button class="save-btn" id="fSave">保存</button></div>`;
+  $('fRemOn').onchange=()=>{ $('remRow').classList.toggle('hide', !$('fRemOn').checked); };
+  $('fSave').onclick=()=>{
+    const title=$('fTitle').value.trim();
+    const content=$('fContent').value.trim();
+    if(!title && !content){ toast('标题和内容不能都为空'); return; }
+    let remindAt=null;
+    if($('fRemOn').checked){
+      const v2=$('fRemAt').value; const t=v2?new Date(v2).getTime():0;
+      if(!t){ toast('请选择提醒时间'); return; }
+      remindAt=t;
+    }
+    if(isNew){
+      memos.unshift({ id:Date.now().toString(36)+Math.random().toString(36).slice(2,5), title, content, remindAt, notifiedAt:null, createdAt:Date.now(), updatedAt:Date.now() });
+    } else {
+      const it=memos.find(x=>x.id===m.id); if(it){
+        it.title=title; it.content=content;
+        if(remindAt!==it.remindAt) it.notifiedAt=null;
+        it.remindAt=remindAt; it.updatedAt=Date.now();
+      }
+    }
+    save(); syncAlarms(); closeSheet(); render(); toast(remindAt?('已保存，将于 '+fmtTime(remindAt)+' 提醒'):'已保存');
+  };
+  if(!isNew) $('fDel').onclick=()=>{
+    if(!confirm('删除这条备忘？')) return;
+    memos=memos.filter(x=>x.id!==m.id); save(); syncAlarms(); closeSheet(); render(); toast('已删除');
+  };
+  openSheet();
+}
+
+$('btnAdd').onclick=()=>openEdit(null);
+$('list').addEventListener('click',e=>{
+  const el=e.target.closest('.memo'); if(!el) return;
+  const m=memos.find(x=>x.id===el.dataset.id); if(m) openEdit(m);
+});
+
+/* ---------- 到点提醒（前台：响铃 + 提示；App 内还有原生系统通知） ---------- */
+function beep(){
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
+    const ctx=new AC();
+    let t=ctx.currentTime;
+    for(let i=0;i<3;i++){
+      const o=ctx.createOscillator(), g=ctx.createGain();
+      o.type='sine'; o.frequency.value=880;
+      g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.22,t+0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001,t+0.35);
+      o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t+0.4);
+      t+=0.45;
+    }
+    setTimeout(()=>{ try{ctx.close()}catch(e){} }, 2000);
+  }catch(e){}
+}
+function checkDue(){
+  const now=Date.now(); let changed=false;
+  memos.forEach(m=>{
+    if(m.remindAt && !m.notifiedAt && m.remindAt<=now){
+      m.notifiedAt=now; changed=true;
+      toast('⏰ '+(m.title||'备忘录')+(m.content?'\n'+m.content.slice(0,40):''), 6000);
+      beep();
+      try{ if(navigator.vibrate) navigator.vibrate([300,150,300]); }catch(e){}
+    }
+  });
+  if(changed){ save(); syncAlarms(); render(); }
+}
+setInterval(checkDue, 15000);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) checkDue(); });
+
+/* 启动 */
+render(); syncAlarms(); setTimeout(checkDue, 1500);
+</script>
+</body>
+</html>

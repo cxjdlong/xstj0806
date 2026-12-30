@@ -2,6 +2,7 @@ package com.homehub.app;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlarmManager;
 import android.app.AlertDialog;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -177,6 +178,64 @@ public class MainActivity extends Activity {
                         showMediaNotification(title, artist, lyric, playing);
                         /* 注意：不要自申请 AudioFocus —— WebView 播放时会自己申请，
                            再申请一次会让 WebView 收到 AUDIOFOCUS_LOSS 把声音停掉（表现为无法播放） */
+                    } catch (Exception e) { }
+                }});
+            }
+
+            /** 同步备忘闹钟：把所有未到期的提醒交给 AlarmManager（到点系统通知，锁屏可见） */
+            @android.webkit.JavascriptInterface
+            public void setAlarms(final String json) {
+                runOnUiThread(new Runnable() { public void run() {
+                    try {
+                        AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+                        if (am == null) return;
+                        org.json.JSONArray arr = new org.json.JSONArray(json || "[]");
+                        SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+                        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+
+                        String prev = sp.getString("alarm_ids", "");
+                        if (!prev.isEmpty()) {
+                            for (String id : prev.split(",")) {
+                                if (id.isEmpty()) continue;
+                                PendingIntent old = PendingIntent.getBroadcast(MainActivity.this, id.hashCode(),
+                                        new Intent(MainActivity.this, AlarmReceiver.class), flags);
+                                try { am.cancel(old); } catch (Exception e) { }
+                            }
+                        }
+                        StringBuilder ids = new StringBuilder();
+                        long now = System.currentTimeMillis();
+                        for (int k = 0; k < arr.length(); k++) {
+                            org.json.JSONObject o = arr.getJSONObject(k);
+                            String id = o.optString("id", String.valueOf(k));
+                            long at = o.optLong("at", 0);
+                            if (at <= now) continue;
+                            Intent i = new Intent(MainActivity.this, AlarmReceiver.class);
+                            i.putExtra("title", o.optString("title", "备忘录提醒"));
+                            i.putExtra("body", o.optString("body", ""));
+                            i.putExtra("id", id.hashCode());
+                            PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, id.hashCode(), i, flags);
+                            boolean exact = true;
+                            if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) exact = false;
+                            try {
+                                if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+                                else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+                            } catch (Exception e) {
+                                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+                            }
+                            ids.append(id).append(",");
+                        }
+                        sp.edit().putString("alarm_ids", ids.toString()).apply();
+
+                        // Android 12+ 精确闹钟权限没给时，引导一次到系统页面开启
+                        if (Build.VERSION.SDK_INT >= 31 && arr.length() > 0 && !am.canScheduleExactAlarms()
+                                && sp.getString("exactAsked", null) == null) {
+                            sp.edit().putString("exactAsked", "1").apply();
+                            try {
+                                startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                        Uri.parse("package:" + getPackageName())));
+                            } catch (Exception e) { }
+                        }
                     } catch (Exception e) { }
                 }});
             }

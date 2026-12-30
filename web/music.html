@@ -131,6 +131,17 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .favrow .fi span{font-size:11px;color:var(--sub)}
 .fbtn2{border:0;border-radius:9px;background:#eef3ff;color:#2563eb;font-size:12px;font-weight:700;padding:7px 9px;cursor:pointer;flex:none;font-family:inherit}
 .fbtn2.imp{background:#fff3d9;color:#b07a10}
+/* 曲库管理 */
+.libbar{display:flex;gap:8px;margin-bottom:10px}
+.libbar input{flex:1;min-width:0;border:0;outline:0;background:#f4f7fb;border-radius:11px;padding:10px 12px;font-size:13px;font-family:inherit;color:var(--txt)}
+.lbtn{flex:none;border:0;border-radius:11px;padding:0 12px;background:#fff3d9;color:#b07a10;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit}
+.librow{display:flex;align-items:center;gap:8px;padding:9px 2px;border-bottom:1px solid var(--line)}
+.librow .li{flex:1;min-width:0}
+.librow .li b{display:block;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.librow .li span{font-size:11px;color:var(--sub)}
+.librow .ldel{border:0;border-radius:9px;background:#fdeceb;color:#e5534b;font-size:12px;font-weight:700;padding:7px 10px;cursor:pointer;flex:none;font-family:inherit}
+.libmore{width:100%;margin:10px 0 2px;border:0;border-radius:11px;padding:10px;background:#f4f7fb;font-size:12.5px;font-weight:700;color:#2563eb;cursor:pointer;font-family:inherit}
+.libempty{padding:20px 6px;text-align:center;color:#9aa3b2;font-size:12.5px}
 </style>
 </head>
 <body>
@@ -138,6 +149,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 
   <div class="topbar" id="barHome">
     <h1>音乐</h1>
+    <button class="tbtn" id="btnLib" aria-label="曲库管理"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="18" cy="17" r="3"/><path d="M18 15.6v1.6l1 1"/></svg></button>
     <button class="tbtn" id="btnSet" aria-label="音乐设置"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     <button class="tbtn" id="btnReload" aria-label="刷新"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg></button>
   </div>
@@ -561,6 +573,60 @@ async function importFavChart(i){
     toast('飞牛歌单「'+p.playlistName+'」：新增 '+p.added+' 首，已有 '+p.existing+' 首，下载中 '+p.downloading+' 首');
   }catch(e){ toast('导入失败：'+(e.message||'')); }
 }
+
+/* ---------- 曲库管理（列出 / 删除保护 / 一键去重） ---------- */
+let libPage=1, libQ='', libTimer=null;
+function openLib(){
+  $('shTitle').textContent='曲库管理';
+  $('shBody').innerHTML=`<div class="libbar"><input id="libQ" placeholder="搜索歌名 / 歌手"><button class="lbtn" id="libDedup">一键去重</button></div><div id="libList"><div class="libempty">加载中…</div></div>`;
+  $('libQ').addEventListener('input',e=>{ clearTimeout(libTimer); libQ=e.target.value; libTimer=setTimeout(()=>loadLib(1),350); });
+  $('libDedup').onclick=libDedup;
+  openSheet(); loadLib(1);
+}
+async function loadLib(page){
+  libPage=page||1;
+  const box=$('libList'); if(!box) return;
+  try{
+    const r=await fetch('/api/music/nas/library?page='+libPage+'&size=30&q='+encodeURIComponent(libQ||'')).then(r=>r.json());
+    if(!r.ok) throw new Error(r.error||'读取失败');
+    if(!r.items.length){ box.innerHTML='<div class="libempty">'+(libQ?'没有匹配的歌曲':'曲库是空的')+'</div>'; return; }
+    box.innerHTML = r.items.map(it=>`<div class="librow"><div class="li"><b>${esc(it.title)}</b><span>${esc(it.artist||'未知歌手')}</span></div><button class="ldel" data-ldel="${esc(it.key)}">删除</button></div>`).join('')
+      + (libPage<r.pages?`<button class="libmore" id="libMore">加载更多（共 ${r.total} 首）</button>`:'');
+    const more=$('libMore'); if(more) more.onclick=()=>loadLib(libPage+1);
+  }catch(e){ box.innerHTML='<div class="libempty">读取失败：'+esc(e.message||'')+'</div>'; }
+}
+$('shBody').addEventListener('click',e=>{
+  const del=e.target.closest('[data-ldel]');
+  if(del){ libDelete(del.dataset.ldel); return; }
+});
+async function libDelete(key){
+  try{
+    let r=await fetch('/api/music/nas/library/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key, confirm:false})}).then(r=>r.json());
+    if(r.code===409){
+      if(!confirm(r.error)) return;
+      r=await fetch('/api/music/nas/library/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key, confirm:true})}).then(r=>r.json());
+    }
+    if(!r.ok){ toast(r.error||'删除失败'); return; }
+    toast('已删除'); loadLib(libPage);
+  }catch(e){ toast('删除失败：'+(e.message||'')); }
+}
+async function libDedup(){
+  const btn=$('libDedup'); if(btn){ btn.disabled=true; btn.textContent='检测中…'; }
+  try{
+    const d=await fetch('/api/music/nas/library/dups').then(r=>r.json());
+    if(!d.ok) throw new Error(d.error||'检测失败');
+    if(!d.total){ toast('没有发现重复的歌曲'); return; }
+    const txt=d.groups.slice(0,6).map(g=>`${g.keep.title}${g.keep.artist?' - '+g.keep.artist:''}（多 ${g.dups.length} 个）`).join('\n');
+    if(!confirm(`发现 ${d.total} 首重复歌曲，保留最大的文件、删除多余的？\n\n`+txt+(d.groups.length>6?'\n…':''))) return;
+    const r=await fetch('/api/music/nas/library/dedup',{method:'POST'}).then(r=>r.json());
+    if(!r.ok) throw new Error(r.error||'去重失败');
+    let msg='已删除 '+r.removed+' 首重复';
+    if(r.skipped&&r.skipped.length) msg+='，'+r.skipped.length+' 首跳过（'+r.skipped[0].error+'）';
+    toast(msg); loadLib(1);
+  }catch(e){ toast('去重失败：'+(e.message||'')); }
+  finally{ const b=$('libDedup'); if(b){ b.disabled=false; b.textContent='一键去重'; } }
+}
+$('btnLib').onclick=openLib;
 
 /* 启动 */
 loadCharts('wy');

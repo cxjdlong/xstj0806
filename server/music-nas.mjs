@@ -2,6 +2,7 @@
 import http from 'http'
 import fs from 'fs'
 import path from 'path'
+import { execFileSync } from 'child_process'
 
 const MDL = process.env.MUSICDL_BASE || 'http://192.168.10.10:19010/music'
 const SOCK = process.env.FNOS_SOCKET || '/host/run/trim_music.socket'
@@ -271,4 +272,150 @@ export async function nasTasks(username) {
   const items = [...tasks.values()].sort((a, b) => b.created - a.created).slice(0, 80)
     .map(t => ({ id: t.id, status: t.status, title: t.title, artist: t.artist, error: t.error || '' }))
   return { ok: true, items }
+}
+
+
+/* ---------------- 曲库管理（列出 / 删除保护 / 一键去重） ---------------- */
+const FNOS_DB = process.env.FNOS_DB || '/host/usr/local/apps/@appdata/trim.music/db/music.db'
+const AUDIO_EXTS = new Set(['.mp3', '.flac', '.m4a', '.wav', '.ape', '.ogg', '.aac', '.wma'])
+const OWNER = 'cxjdlong'   /* token 对应账号 */
+let _libCache = { t: 0, list: null }
+
+function normStrict(s) {   /* 去重口径：保留括号内容（版本不同不算重复） */
+  return String(s || '').toLowerCase().replace(/[\s\u3000]/g, '')
+    .replace(/[·・.,，。'"“”‘’!！?？\-_~～&+]/g, '')
+}
+function walkAudio(dir, root) {
+  const out = []
+  let ents = []
+  try { ents = fs.readdirSync(dir, { withFileTypes: true }) } catch (e) { return out }
+  for (const e of ents) {
+    const full = path.join(dir, e.name)
+    if (e.isDirectory()) { out.push(...walkAudio(full, root)); continue }
+    if (!e.isFile()) continue
+    const ext = path.extname(e.name).toLowerCase()
+    if (!AUDIO_EXTS.has(ext)) continue
+    const rel = path.relative(root, full)
+    const parts = rel.split(path.sep)
+    let title, artist
+    if (parts.length >= 2) { title = path.basename(e.name, path.extname(e.name)); artist = parts[parts.length - 2] }
+    else {
+      const stem = path.basename(e.name, path.extname(e.name))
+      const i = stem.lastIndexOf(' - ')
+      if (i > 0) { title = stem.slice(0, i).trim(); artist = stem.slice(i + 3).trim() }
+      else { title = stem; artist = '' }
+    }
+    let size = 0, mtime = 0
+    try { const st = fs.statSync(full); size = st.size; mtime = st.mtimeMs } catch (e) {}
+    out.push({ key: rel, title, artist, size, mtime })
+  }
+  return out
+}
+function scanLibrary(force) {
+  const now = Date.now()
+  if (!force && _libCache.list && now - _libCache.t < 30000) return _libCache.list
+  const list = walkAudio(MUSIC_DIR, MUSIC_DIR)
+  _libCache = { t: now, list }
+  return list
+}
+
+/** 查这首歌出现在哪些账号的哪些歌单里（直接查飞牛音乐 SQLite，和 music-add 的逻辑一致） */
+function whoHasTrack(title) {
+  if (!title) return {}
+  const esc = String(title).replace(/'/g, "''")
+  const sql = `SELECT p.name, COALESCE(u.name,'') FROM playlist_track pt ` +
+    `JOIN playlist p ON p.id = pt.playlist_id JOIN track t ON t.id = pt.track_id ` +
+    `LEFT JOIN user u ON u.id = pt.user_id WHERE t.title = '${esc}'`
+  const out = {}
+  const raw = execFileSync('sqlite3', ['-readonly', '-json', FNOS_DB, sql], { timeout: 8000 }).toString().trim()
+  if (!raw) return out
+  let rows = []
+  try { rows = JSON.parse(raw) } catch (e) { return out }
+  for (const r of rows) {
+    const pname = String(r.name || '').trim() || '(未命名)'
+    const uname = String(r['COALESCE(u.name,\'\')'] || '').trim() || '未知账号'
+    ;(out[uname] = out[uname] || []).push(pname)
+  }
+  return out
+}
+
+/** 删除前的歌单保护：别人歌单里 → 拒绝；自己歌单里 → 需要 confirm */
+function guardDelete(title, confirm) {
+  const owners = whoHasTrack(title)
+  const others = Object.keys(owners).filter(u => u !== OWNER)
+  if (others.length) {
+    const detail = others.map(u => `${u} 的歌单「${owners[u].join('、')}」`).join('；')
+    return { code: 403, error: '这首歌还在别人的歌单里，不允许删除：' + detail }
+  }
+  const mine = owners[OWNER]
+  if (mine && mine.length && !confirm) {
+    return { code: 409, error: '这首歌在你的歌单「' + mine.join('、') + '」里，确认要删除吗？' }
+  }
+  return null
+}
+
+export async function nasLibrary(page = 1, size = 30, q = '') {
+  const kw = String(q || '').trim().toLowerCase()
+  let rows = scanLibrary(true)
+  if (kw) rows = rows.filter(it => it.title.toLowerCase().includes(kw) || (it.artist || '').toLowerCase().includes(kw))
+  rows = rows.slice().sort((a, b) => (b.mtime || 0) - (a.mtime || 0))
+  const per = Math.max(1, Math.min(100, Number(size) || 30))
+  const pg = Math.max(1, Number(page) || 1)
+  const start = (pg - 1) * per
+  return {
+    ok: true, total: rows.length, page: pg, size: per,
+    pages: Math.ceil(rows.length / per),
+    items: rows.slice(start, start + per).map(it => ({ key: it.key, title: it.title, artist: it.artist })),
+  }
+}
+
+export async function nasLibraryDelete(key, confirm) {
+  const rel = String(key || '').trim()
+  if (!rel || rel.includes('..') || rel.startsWith('/')) throw new Error('非法路径')
+  const full = path.resolve(MUSIC_DIR, rel)
+  if (!full.startsWith(path.resolve(MUSIC_DIR) + path.sep)) throw new Error('非法路径')
+  if (!fs.existsSync(full)) throw new Error('文件不存在')
+  const parts = rel.split(path.sep)
+  const title = parts.length >= 2 ? path.basename(full, path.extname(full))
+    : (() => { const st = path.basename(full, path.extname(full)); const i = st.lastIndexOf(' - '); return i > 0 ? st.slice(0, i).trim() : st })()
+  const g = guardDelete(title, !!confirm)
+  if (g) return { ok: false, ...g }
+  fs.unlinkSync(full)
+  try { const lrc = full.replace(/\.[^.]+$/, '.lrc'); if (fs.existsSync(lrc)) fs.unlinkSync(lrc) } catch (e) {}
+  try { if (fs.readdirSync(path.dirname(full)).length === 0) fs.rmdirSync(path.dirname(full)) } catch (e) {}
+  _libCache = { t: 0, list: null }
+  return { ok: true, key: rel }
+}
+
+export async function nasLibraryDups() {
+  const list = scanLibrary(true)
+  const g = new Map()
+  for (const it of list) {
+    const k = normStrict(it.title) + '|' + normStrict(it.artist)
+    if (!g.has(k)) g.set(k, [])
+    g.get(k).push(it)
+  }
+  const groups = []
+  for (const arr of g.values()) {
+    if (arr.length < 2) continue
+    arr.sort((a, b) => (b.size || 0) - (a.size || 0))
+    groups.push({ keep: arr[0], dups: arr.slice(1) })
+  }
+  return { ok: true, total: groups.reduce((n, x) => n + x.dups.length, 0), groups }
+}
+
+export async function nasLibraryDedup() {
+  const { groups } = await nasLibraryDups()
+  const removed = []
+  const skipped = []
+  for (const grp of groups) {
+    for (const d of grp.dups) {
+      try {
+        const r = await nasLibraryDelete(d.key, true)
+        if (r.ok) removed.push(d.key)
+        else skipped.push({ key: d.key, error: r.error || '不允许删除' })
+      } catch (e) { skipped.push({ key: d.key, error: e.message || String(e) }) }
+    }
+  }
+  return { ok: true, removed: removed.length, skipped }
 }
