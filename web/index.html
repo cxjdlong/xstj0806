@@ -782,7 +782,8 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     box.innerHTML=arr.map(m=>{
       const t=m.remindAt?memoTime(m.remindAt):'';
       const over=(m.remindAt && m.remindAt<now);
-      return '<div class="mrow'+(over?' over':'')+'"><b>'+escHtml(m.title||m.content||'（无标题）')+'</b>'+(t?'<span>⏰ '+t+'</span>':'')+'</div>';
+      const head=(m.title&&m.title.trim())||((m.content||'').split('\n')[0].trim())||'（空）';
+      return '<div class="mrow'+(over?' over':'')+'"><b>'+escHtml(head)+'</b>'+(t?'<span>⏰ '+t+'</span>':'')+'</div>';
     }).join('');
     box.scrollTop=0;
   }
