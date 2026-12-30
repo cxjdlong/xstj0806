@@ -80,7 +80,7 @@ export async function nasImport(username, items) {
   })
   await Promise.all(workers)
   const tracks = results.filter(x => x.best).map(x => x.best)
-  const notFound = results.filter(x => !x.best).map(x => x.it && x.it.name).filter(Boolean)
+  const notFound = results.filter(x => !x.best).map(x => ({ name: (x.it && x.it.name) || '', singer: (x.it && x.it.singer) || '' })).filter(x => x.name)
   let taskIds = []
   if (tracks.length) {
     const r = await ma(username, '/api/download', {
@@ -134,13 +134,28 @@ export async function nasPlaylist(username, playlistName, items) {
   const missing = addJson.missingTracks || []
   let taskIds = []
   if (missing.length) {
-    const d = await ma(username, '/api/download', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ items: missing, playlistGuid: target.guid, playlistName: name }),
+    /* 注意：missingTracks 只带 title/artist，没有 provider/id —— 直接丢给 /api/download 会下载失败（任务卡 running）。
+       必须先按歌名+歌手搜一次，拿到带 provider/id 的可下载 Track。 */
+    const queue = missing.slice()
+    const found = []
+    const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
+      while (queue.length) {
+        const it = queue.shift()
+        let best = null
+        try { best = await searchMatch(username, it.title || it.name, it.artist || it.singer || '') } catch (e) {}
+        if (best) found.push(best)
+      }
     })
-    const dj = await d.json().catch(() => ({}))
-    taskIds = dj.taskIds || []
+    await Promise.all(workers)
+    if (found.length) {
+      const d = await ma(username, '/api/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: found, playlistGuid: target.guid, playlistName: name }),
+      })
+      const dj = await d.json().catch(() => ({}))
+      taskIds = dj.taskIds || []
+    }
   }
   return {
     ok: true,
