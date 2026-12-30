@@ -140,6 +140,15 @@ function toLocalInput(ts){ const d=new Date(ts||Date.now()); const p=n=>String(n
 const MIN_MS=60000;
 function floorMin(ts){ return Math.floor((Number(ts)||0)/MIN_MS)*MIN_MS; }
 
+/* ---------- 排查日志：把关键状态回报到服务器 /api/hh/alarm-log ---------- */
+function alog(ev, extra){
+  try{
+    const N=window.HomeHubNative;
+    const body=Object.assign({ev, bridge:!!(N&&N.setAlarms), vis:document.visibilityState, t:Date.now()}, extra||{});
+    fetch('/api/hh/alarm-log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),keepalive:true}).catch(()=>{});
+  }catch(e){}
+}
+
 /* ---------- 原生闹钟同步（App 内使用：AlarmManager 到点通知，锁屏可见） ---------- */
 function syncAlarms(){
   try{
@@ -147,7 +156,8 @@ function syncAlarms(){
     if(!N || typeof N.setAlarms!=='function') return;
     const list=memos.filter(m=>m.remindAt && !m.notifiedAt).map(m=>({ id:m.id, title:m.title||'备忘录提醒', body:m.content||'', at:floorMin(m.remindAt) }));
     N.setAlarms(JSON.stringify(list));
-  }catch(e){}
+    alog('sync',{n:list.length, ats:list.map(x=>new Date(x.at).toLocaleString()), err:null});
+  }catch(e){ alog('sync',{err:String(e&&e.message||e)}); }
 }
 
 /* ---------- 列表 ---------- */
@@ -317,7 +327,7 @@ function beep(){
 }
 function ringTest(){
   const N=window.HomeHubNative;
-  if(N && typeof N.ringTest==='function'){ N.ringTest(); toast('已开始试响，可立刻锁屏/切后台验证'); }
+  if(N && typeof N.ringTest==='function'){ N.ringTest(); alog('ringTest',{}); toast('已开始试响，可立刻锁屏/切后台验证'); }
   else { beep(); toast('浏览器里只能页面打开时响，装 App 才能后台/锁屏响'); }
 }
 function checkDue(){
@@ -328,6 +338,7 @@ function checkDue(){
     /* App 内：到点后先等原生闹钟（系统通知+响铃）60 秒；这期间不标记、不重排，
        否则一标记就会 syncAlarms 把刚排好的 AlarmManager 闹钟取消掉 → 到点不响 */
     if(inApp && now-floorMin(m.remindAt)<60000) return;
+    alog('due',{title:m.title||'', at:m.remindAt, late:now-m.remindAt});
     m.notifiedAt=now; changed=true;
     toast('⏰ '+(m.title||'备忘录')+(m.content?'\n'+m.content.slice(0,40):''), 6000);
     beep();
@@ -339,7 +350,7 @@ setInterval(checkDue, 15000);
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) checkDue(); });
 
 /* 启动 */
-render(); syncAlarms(); setTimeout(checkDue, 1500);
+render(); syncAlarms(); alog('boot',{}); setTimeout(checkDue, 1500);
 
 /* 左右滑动返回：关弹层 */
 function pageSwipeBack(){

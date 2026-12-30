@@ -56,10 +56,27 @@ function readBody(req) {
   })
 }
 
+const ALARM_LOG = []
+
 async function handleApi(req, res, url) {
   const p = url.pathname
   try {
     if (p === '/api/health') return sendJson(res, 200, { ok: true, ts: Date.now() })
+
+    /* 闹钟排查日志：手机端备忘录页把关键状态回报上来（POST 记一条，GET 看最近 300 条） */
+    if (p === '/api/hh/alarm-log') {
+      if (req.method === 'POST') {
+        const raw = await readBody(req)
+        let j = {}
+        try { j = JSON.parse(raw || '{}') } catch (e) { j = { raw: String(raw).slice(0, 500) } }
+        const rec = { t: Date.now(), ua: String(req.headers['user-agent'] || '').slice(0, 120), ...j }
+        ALARM_LOG.push(rec)
+        if (ALARM_LOG.length > 300) ALARM_LOG.splice(0, ALARM_LOG.length - 300)
+        console.log('[alarm-log]', JSON.stringify(rec))
+        return sendJson(res, 200, { ok: true })
+      }
+      return sendJson(res, 200, { ok: true, list: ALARM_LOG })
+    }
 
     if (p === '/api/music/search') {
       const kw = (url.searchParams.get('kw') || '').trim()
