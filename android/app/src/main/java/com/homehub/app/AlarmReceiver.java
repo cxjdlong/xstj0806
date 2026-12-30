@@ -9,79 +9,101 @@ import android.content.Context;
 import android.content.Intent;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
+import android.net.Uri;
 import android.os.Build;
 
 /**
- * 备忘/闹钟提醒：AlarmManager 触发的广播接收器。
- * 主路径 = 拉起 AlarmService（前台服务：循环响铃 + 震动 + 锁屏全屏通知），后台/锁屏必响；
- * 起不来时退回普通高优先级通知（兜底）。
+ * 备忘/闹钟到点：循环响铃 + 震动 + 全屏闹钟页(锁屏也亮屏) + 状态栏通知。
+ * 方案照搬记账 App(已在这台手机上验证可用)。
  */
 public class AlarmReceiver extends BroadcastReceiver {
 
     public static final String CH_ID = "hh_alarm";
+    public static final String ACTION_STOP = "com.homehub.app.STOP_ALARM";
 
     @Override
-    public void onReceive(Context ctx, Intent intent) {
+    public void onReceive(Context context, Intent intent) {
         try {
-            AlarmService.writeDiag(ctx, "recv", "action=" + (intent == null ? "null" : String.valueOf(intent.getAction()))
-                    + " title=" + (intent == null ? "" : String.valueOf(intent.getStringExtra("title"))));
-            if (intent != null && AlarmService.ACTION_STOP.equals(intent.getAction())) {
-                try { ctx.startService(new Intent(ctx, AlarmService.class).setAction(AlarmService.ACTION_STOP)); } catch (Exception e) { }
+            String action = intent == null ? null : intent.getAction();
+            Diag.write(context, "recv", "action=" + action + " title=" + (intent == null ? "" : String.valueOf(intent.getStringExtra("title"))));
+            if (ACTION_STOP.equals(action)) {
+                AlarmRinger.stop();
                 return;
             }
+            String key = intent == null ? null : intent.getStringExtra("id");
             String title = intent == null ? null : intent.getStringExtra("title");
-            String body = intent == null ? null : intent.getStringExtra("body");
-            int nid = intent == null ? 0 : intent.getIntExtra("id", 0);
+            String text = intent == null ? null : intent.getStringExtra("body");
+            if (title == null || title.isEmpty()) title = "备忘录提醒";
+            if (text == null) text = "";
 
-            /* ① 主路径：前台响铃服务（不受通知权限限制，循环响铃） */
-            try {
-                Intent si = new Intent(ctx, AlarmService.class);
-                si.putExtra("title", (title == null || title.isEmpty()) ? "备忘录提醒" : title);
-                si.putExtra("body", body == null ? "" : body);
-                si.putExtra("id", nid);
-                if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(si);
-                else ctx.startService(si);
-                AlarmService.writeDiag(ctx, "recv", "startService=ok");
-                return;
-            } catch (Exception e) {
-                AlarmService.writeDiag(ctx, "recv", "startService ERR " + e.getClass().getSimpleName() + ":" + e.getMessage());
-            }
+            NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
 
-            /* ② 兜底：普通高优先级通知 */
-            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm == null) return;
+            Uri alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+            if (alarmUri == null) alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
 
-            if (Build.VERSION.SDK_INT >= 26) {
+            if (Build.VERSION.SDK_INT >= 26 && nm != null) {
                 NotificationChannel ch = new NotificationChannel(CH_ID, "备忘闹钟", NotificationManager.IMPORTANCE_HIGH);
-                ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-                ch.enableVibration(true);
-                ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
-                        new AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_ALARM)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                                .build());
+                ch.setDescription("备忘录/闹钟到点提醒");
+                ch.enableLights(true);
+                /* 通道静音(不双响): 声音由 AlarmRinger 循环播; 高优先级保证锁屏全屏/横幅 */
+                try {
+                    ch.setSound(null, new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build());
+                } catch (Throwable ignore) { }
                 nm.createNotificationChannel(ch);
             }
 
-            Intent open = new Intent(ctx, MainActivity.class);
-            open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            open.putExtra("alarm", true);
+            int notifyId = (key == null ? 0 : key.hashCode()) & 0x7fffffff;
+
+            /* 1) 循环响铃 + 震动（独立于通知，后台/锁屏保证出声） */
+            AlarmRinger.start(context.getApplicationContext(), alarmUri);
+            Diag.write(context, "recv", "ringer=started uri=" + alarmUri);
+
+            /* 2) 立即拉起全屏闹钟（锁屏/息屏也亮屏） */
+            Intent full = new Intent(context, AlarmActivity.class);
+            full.putExtra("key", key);
+            full.putExtra("title", title);
+            full.putExtra("text", text);
+            full.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            try {
+                context.startActivity(full);
+                Diag.write(context, "recv", "activity=started");
+            } catch (Throwable t) {
+                Diag.write(context, "recv", "activity ERR " + t.getClass().getSimpleName());
+            }
+
+            /* 3) 状态栏通知（静音，fullScreenIntent 兜底拉起全屏闹钟） */
             int flags = PendingIntent.FLAG_UPDATE_CURRENT;
             if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
-            PendingIntent pi = PendingIntent.getActivity(ctx, nid, open, flags);
+            PendingIntent pi = PendingIntent.getActivity(context, notifyId, full, flags);
 
-            Notification.Builder b = (Build.VERSION.SDK_INT >= 26)
-                    ? new Notification.Builder(ctx, CH_ID) : new Notification.Builder(ctx);
-            b.setSmallIcon(R.mipmap.ic_launcher);
-            b.setContentTitle((title == null || title.isEmpty()) ? "备忘录提醒" : title);
-            b.setContentText(body == null ? "" : body);
-            b.setContentIntent(pi);
-            b.setAutoCancel(true);
-            b.setVisibility(Notification.VISIBILITY_PUBLIC);
-            b.setCategory(Notification.CATEGORY_ALARM);
-            if (Build.VERSION.SDK_INT < 26) b.setDefaults(Notification.DEFAULT_ALL);
-            try { b.setFullScreenIntent(pi, true); } catch (Exception e) { }
-            nm.notify(3000 + nid, b.build());
-        } catch (Exception e) { }
+            Intent stop = new Intent(context, AlarmReceiver.class);
+            stop.setAction(ACTION_STOP);
+            PendingIntent stopPi = PendingIntent.getBroadcast(context, notifyId + 31, stop, flags);
+
+            Notification.Builder b;
+            if (Build.VERSION.SDK_INT >= 26) b = new Notification.Builder(context, CH_ID);
+            else b = new Notification.Builder(context).setDefaults(0);
+            b.setSmallIcon(R.mipmap.ic_launcher)
+                    .setContentTitle(title)
+                    .setContentText(text)
+                    .setAutoCancel(true)
+                    .setContentIntent(pi)
+                    .setDeleteIntent(stopPi);
+            if (Build.VERSION.SDK_INT >= 21) b.setCategory(Notification.CATEGORY_ALARM);
+            if (Build.VERSION.SDK_INT >= 16) b.setFullScreenIntent(pi, true);
+            b.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "停止", stopPi).build());
+            if (Build.VERSION.SDK_INT >= 24) {
+                try { b.setTimeoutAfter(3600_000L); } catch (Throwable ignore) { }
+            }
+            if (nm != null) {
+                try { nm.notify(notifyId, b.build()); } catch (SecurityException ignore) { }
+            }
+            Diag.write(context, "recv", "notify=done");
+        } catch (Exception e) {
+            Diag.write(context, "recv", "ERR " + e.getClass().getSimpleName() + ":" + e.getMessage());
+        }
     }
 }

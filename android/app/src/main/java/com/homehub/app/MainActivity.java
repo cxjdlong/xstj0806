@@ -263,16 +263,16 @@ public class MainActivity extends Activity {
                 }
             }
 
-            /** 试响：立刻按闹钟方式响 120 秒（验证后台/锁屏响铃） */
+            /** 试响：立刻按闹钟方式响一次（验证后台/锁屏响铃） */
             @android.webkit.JavascriptInterface
             public void ringTest() {
                 runOnUiThread(new Runnable() { public void run() {
                     try {
-                        Intent si = new Intent(MainActivity.this, AlarmService.class);
+                        Intent si = new Intent(MainActivity.this, AlarmReceiver.class);
                         si.putExtra("title", "闹钟试响");
                         si.putExtra("body", "能听到铃声/震动就说明响铃正常");
-                        si.putExtra("id", 9999);
-                        if (Build.VERSION.SDK_INT >= 26) startForegroundService(si); else startService(si);
+                        si.putExtra("id", "test");
+                        sendBroadcast(si);
                     } catch (Exception e) { }
                 }});
             }
@@ -556,7 +556,7 @@ public class MainActivity extends Activity {
     private void handleAlarmIntent(Intent intent) {
         try {
             if (intent == null || !intent.getBooleanExtra("alarm", false)) return;
-            try { startService(new Intent(this, AlarmService.class).setAction(AlarmService.ACTION_STOP)); } catch (Exception e) { }
+            try { AlarmRinger.stop(); } catch (Exception e) { }
             try {
                 getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
                         | android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

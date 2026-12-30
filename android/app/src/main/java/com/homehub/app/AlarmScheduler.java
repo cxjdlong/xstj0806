@@ -51,17 +51,20 @@ public final class AlarmScheduler {
                 Intent i = new Intent(ctx, AlarmReceiver.class);
                 i.putExtra("title", o.optString("title", "备忘录提醒"));
                 i.putExtra("body", o.optString("body", ""));
-                i.putExtra("id", id.hashCode());
+                i.putExtra("id", id);   /* 传字符串 id：与接收端/AlarmActivity 的通知 id 规则一致 */
                 PendingIntent pi = PendingIntent.getBroadcast(ctx, id.hashCode(), i, flags);
                 try {
-                    /* setAlarmClock = 系统闹钟级别：Doze 不推迟（配合 USE_EXACT_ALARM 权限，Android 14 也能精确） */
-                    PendingIntent show = PendingIntent.getActivity(ctx, id.hashCode() + 7,
-                            new Intent(ctx, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                                    .putExtra("alarm", true), flags);
-                    am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, show), pi);
+                    /* 记账 App 验证过的做法：setExactAndAllowWhileIdle（省电也准点）+ 无精确权限时退回普通闹钟 */
+                    boolean exactOk = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms();
+                    if (Build.VERSION.SDK_INT >= 23 && exactOk) {
+                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+                    } else if (Build.VERSION.SDK_INT >= 31) {
+                        am.set(AlarmManager.RTC_WAKEUP, at, pi);
+                    } else {
+                        am.set(AlarmManager.RTC_WAKEUP, at, pi);
+                    }
                 } catch (Exception e) {
-                    try { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi); }
-                    catch (Exception e2) { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi); }
+                    try { am.set(AlarmManager.RTC_WAKEUP, at, pi); } catch (Exception e2) { }
                 }
                 ids.append(id).append(",");
                 if (at < nextAt) nextAt = at;
@@ -82,7 +85,7 @@ public final class AlarmScheduler {
               .append(" exact=").append(Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms())
               .append(" notifPerm=").append(Build.VERSION.SDK_INT < 33 || ctx.checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED)
               .append(" in=").append(arr.length());
-            AlarmService.writeDiag(ctx, "sched", dg.toString());
+            Diag.write(ctx, "sched", dg.toString());
         } catch (Exception e) { }
     }
 }

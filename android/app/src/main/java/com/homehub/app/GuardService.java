@@ -81,14 +81,11 @@ public class GuardService extends Service {
                 long at = o.optLong("at", 0);
                 if (at > 0 && at <= now) {
                     String id = o.optString("id", String.valueOf(k));
-                    Intent si = new Intent(this, AlarmService.class);
+                    Intent si = new Intent(this, AlarmReceiver.class);
                     si.putExtra("title", o.optString("title", "备忘录提醒"));
                     si.putExtra("body", o.optString("body", ""));
-                    si.putExtra("id", id.hashCode());
-                    try {
-                        if (Build.VERSION.SDK_INT >= 26) startForegroundService(si);
-                        else startService(si);
-                    } catch (Exception e) { }
+                    si.putExtra("id", id);
+                    try { sendBroadcast(si); } catch (Exception e) { }
                     fired = true;
                     firedIds.append(id).append(",");
                 } else {
@@ -98,7 +95,7 @@ public class GuardService extends Service {
         }
         if (fired) {
             sp.edit().putString(AlarmScheduler.KEY_JSON, rest.toString()).apply();
-            AlarmService.writeDiag(this, "guard", "guard-fire " + firedIds);
+            Diag.write(this, "guard", "guard-fire " + firedIds);
         }
     }
 
