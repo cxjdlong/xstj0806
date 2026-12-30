@@ -40,20 +40,20 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 #qLiked.on svg{fill:#2563eb}
 
 /* 三栏：源 | 榜单 | 歌曲 */
-.browse{flex:1;min-height:0;display:flex;gap:8px;padding:0 2px 150px}
+.browse{flex:1;min-height:0;display:flex;gap:8px;padding:10px 10px 150px;margin:0 2px 8px;border-radius:20px;background:#fff;box-shadow:var(--shadow)}
 .bsrc{width:62px;flex:none;display:flex;flex-direction:column;gap:2px;overflow-y:auto;scrollbar-width:none;padding-top:2px}
 .bsrc::-webkit-scrollbar{display:none}
-.st{border:0;border-radius:8px;padding:11px 1px;font-size:11.5px;font-weight:600;text-align:center;line-height:1.25;
+.st{border:0;border-radius:8px;padding:11px 1px;font-size:11px;font-weight:600;text-align:center;line-height:1.25;
   background:transparent;color:#90a0b6;cursor:pointer;flex:none;transition:.15s}
 .st.on{color:#2563eb;font-weight:800}
 .bcharts{width:88px;flex:none;display:flex;flex-direction:column;gap:1px;overflow-y:auto;scrollbar-width:none;
   padding:2px 0 0 8px;border-left:1px solid #edf0f5}
 .bcharts::-webkit-scrollbar{display:none}
-.ch{border:0;border-radius:8px;padding:8px 2px;font-size:12.5px;font-weight:600;text-align:left;line-height:1.3;
+.ch{border:0;border-radius:8px;padding:8px 2px;font-size:12px;font-weight:600;text-align:left;line-height:1.3;
   background:transparent;color:#5d6979;cursor:pointer;flex:none;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;transition:.15s}
 .ch.on{color:#2563eb;font-weight:800}
-.bsongs{flex:1;min-width:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:0 2px 166px}
+.bsongs{flex:1;min-width:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:0 2px 8px}
 .bsongs::-webkit-scrollbar{display:none}
 .empty{padding:20px 6px;text-align:center;color:#9aa3b2;font-size:12px}
 .srow{display:flex;align-items:center;gap:6px;padding:8px 6px;border-radius:12px;background:rgba(255,255,255,.86);
@@ -62,15 +62,15 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .srow.playing .sm b{color:#2563eb}
 .srow .pl{font-size:9px;color:#2563eb;margin-right:4px;vertical-align:1px}
 .srow .sm{min-width:0;flex:1}
-.srow .sm b{display:block;font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.srow .sm span{display:block;font-size:10.5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow .sm b{display:block;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow .sm span{display:block;font-size:10px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .srow .lk{border:0;background:transparent;padding:2px;cursor:pointer;color:#c3cad6;flex:none}
 .srow .lk svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9}
 .srow .lk.on{color:#ef4444}
 .srow .lk.on svg{fill:#ef4444;stroke:#ef4444}
 .lhead{display:flex;align-items:center;gap:6px;padding:3px 4px 8px;position:sticky;top:0;z-index:2;
   background:linear-gradient(180deg,#fff 78%,rgba(255,255,255,0))}
-.lhead b{font-size:13px;font-weight:700;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lhead b{font-size:12.5px;font-weight:700;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lhead .lplay{flex:none;border:0;border-radius:999px;padding:6px 10px 6px 8px;font-size:11px;font-weight:700;color:#fff;
   background:linear-gradient(150deg,#4f9bff,#2563eb);box-shadow:0 4px 10px rgba(37,99,235,.26);cursor:pointer;
   display:flex;align-items:center;gap:3px}
@@ -78,7 +78,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .toast{position:absolute;left:50%;bottom:150px;transform:translateX(-50%) translateY(6px);background:rgba(28,36,51,.86);
   color:#fff;font-size:12px;padding:8px 14px;border-radius:999px;opacity:0;pointer-events:none;transition:.2s;z-index:30;max-width:80%;text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
-.tabbar{position:absolute;left:0;right:0;bottom:0;height:70px;background:rgba(255,255,255,.94);
+.tabbar{position:absolute;left:0;right:0;bottom:0;height:70px;border-radius:18px 18px 0 0;background:rgba(255,255,255,.94);
   backdrop-filter:blur(14px);border-top:1px solid #eef1f6;display:grid;grid-template-columns:repeat(5,1fr);
   align-items:center;padding:0 6px 6px;z-index:10}
 .tab{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10.5px;color:#a3acbb;cursor:pointer;text-decoration:none}
@@ -195,7 +195,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   <div class="tabbar">
     <a class="tab" href="index.html"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>首页</a>
     <a class="tab" href="ledger.html"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 9h6M9 13h4"/></svg>记账</a>
-    <div class="tab ai"><div class="big">AI</div></div>
+    <a class="tab ai" href="memo.html"><div class="big">记</div></a>
     <a class="tab on" href="music.html"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/></svg>音乐</a>
     <a class="tab" href="drama.html"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v14M16 5v14M3 9.5h5M3 14.5h5M16 9.5h5M16 14.5h5"/></svg>短剧</a>
   </div>
@@ -652,12 +652,14 @@ setTimeout(nasFlushPending, 2500);
       const tint='rgb('+Math.round(a[0]*(1-k)+255*k)+','+Math.round(a[1]*(1-k)+255*k)+','+Math.round(a[2]*(1-k)+255*k)+')';
       st.textContent=':root{--card:'+tint+'!important}'
         +'.phone{background:'+c+'!important}'
-        +'.card,.memo,.srow,.sheet,.sheet .sh-b,.search,.qp,.lhead,.tabbar,.tbtn{background:var(--card)!important}'
+        +'.search,.qp,.lhead,.tabbar,.tbtn,.browse,.sheet,.sheet .sh-b{background:var(--card)!important}'
         +'.qp.on{background:#e8f1ff!important}'
-        +'.srow.playing{background:#f5f9ff!important}';
+        +'.srow{background:rgba(255,255,255,.82)!important}'
+        +'.srow.playing{background:#fff!important;box-shadow:inset 0 0 0 1.5px #93c5fd}';
     } else if(b.type==='image'){
       st.textContent='.phone{background:#fff url("'+b.v+'") center/cover no-repeat!important}'
-        +'.card,.memo,.srow,.sheet,.search,.qp,.lhead,.tabbar,.tbtn{background:rgba(255,255,255,.84)!important}';
+        +'.search,.qp,.lhead,.tabbar,.tbtn,.browse,.sheet,.sheet .sh-b{background:rgba(255,255,255,.84)!important}'
+        +'.srow{background:rgba(255,255,255,.65)!important}';
     }
   }
   applyTheme();
