@@ -145,7 +145,7 @@ function floorMin(ts){ return Math.floor((Number(ts)||0)/MIN_MS)*MIN_MS; }
 function alog(ev, extra){
   try{
     const N=window.HomeHubNative;
-    const body=Object.assign({ev, bridge:!!(N&&N.setAlarms), mth:(N?Object.keys(N).join(','):''), vis:document.visibilityState, t:Date.now()}, extra||{});
+    const body=Object.assign({ev, bridge:!!(N&&N.setAlarms), mth:(N?Object.keys(N).join(','):''), all:(window.memos?memos.length:-1), origin:location.origin, vis:document.visibilityState, t:Date.now()}, extra||{});
     fetch('/api/hh/alarm-log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),keepalive:true}).catch(()=>{});
   }catch(e){}
 }
