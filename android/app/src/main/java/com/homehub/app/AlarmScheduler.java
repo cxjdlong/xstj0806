@@ -1,0 +1,70 @@
+package com.homehub.app;
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Build;
+
+/**
+ * 备忘闹钟统一调度：MainActivity.setAlarms 与 BootReceiver（重启后恢复）共用。
+ * 每次全量重排：先取消上一批 alarm_ids，再一个个排上。
+ */
+public final class AlarmScheduler {
+
+    public static final String PREFS = "homehub_prefs";
+    public static final String KEY_JSON = "alarm_json";
+    public static final String KEY_IDS = "alarm_ids";
+
+    private AlarmScheduler() { }
+
+    public static void scheduleAll(Context ctx, String json) {
+        try {
+            AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+            if (am == null) return;
+            String src = (json == null) ? "" : json;
+            org.json.JSONArray arr = new org.json.JSONArray(src.isEmpty() ? "[]" : src);
+            SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+
+            /* 先取消上一批 */
+            String prev = sp.getString(KEY_IDS, "");
+            if (!prev.isEmpty()) {
+                for (String id : prev.split(",")) {
+                    if (id.isEmpty()) continue;
+                    PendingIntent old = PendingIntent.getBroadcast(ctx, id.hashCode(),
+                            new Intent(ctx, AlarmReceiver.class), flags);
+                    try { am.cancel(old); } catch (Exception e) { }
+                }
+            }
+
+            StringBuilder ids = new StringBuilder();
+            long now = System.currentTimeMillis();
+            for (int k = 0; k < arr.length(); k++) {
+                org.json.JSONObject o = arr.getJSONObject(k);
+                String id = o.optString("id", String.valueOf(k));
+                long at = o.optLong("at", 0);
+                if (at <= now) continue;
+                Intent i = new Intent(ctx, AlarmReceiver.class);
+                i.putExtra("title", o.optString("title", "备忘录提醒"));
+                i.putExtra("body", o.optString("body", ""));
+                i.putExtra("id", id.hashCode());
+                PendingIntent pi = PendingIntent.getBroadcast(ctx, id.hashCode(), i, flags);
+                try {
+                    /* setAlarmClock = 系统闹钟级别：Doze 不推迟（配合 USE_EXACT_ALARM 权限，Android 14 也能精确） */
+                    PendingIntent show = PendingIntent.getActivity(ctx, id.hashCode() + 7,
+                            new Intent(ctx, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), flags);
+                    am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, show), pi);
+                } catch (Exception e) {
+                    try { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi); }
+                    catch (Exception e2) { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi); }
+                }
+                ids.append(id).append(",");
+            }
+            /* 存档：手机重启后 BootReceiver 用 alarm_json 原样恢复（AlarmManager 重启会清空） */
+            sp.edit().putString(KEY_IDS, ids.toString()).putString(KEY_JSON, src).apply();
+        } catch (Exception e) { }
+    }
+}

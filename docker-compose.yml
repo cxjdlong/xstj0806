@@ -12,6 +12,7 @@ services:
       - TZ=Asia/Shanghai
     volumes:
       - /:/host:ro
+      - /vol2/1000/video/music:/music
     read_only: false
     logging:
       driver: json-file

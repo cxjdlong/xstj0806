@@ -210,50 +210,16 @@ public class MainActivity extends Activity {
             public void setAlarms(final String json) {
                 runOnUiThread(new Runnable() { public void run() {
                     try {
+                        /* 权限先点头：Android 13+ 通知权限没给的话，到点通知会被系统丢掉（=不响） */
+                        if (Build.VERSION.SDK_INT >= 33
+                                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                            try { requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_NOTIF); } catch (Exception e) { }
+                        }
+                        AlarmScheduler.scheduleAll(MainActivity.this, json);
+                        /* Android 12+ 精确闹钟权限没给时，引导一次到系统页面开启（Android 13+ 有 USE_EXACT_ALARM 应已直接允许） */
                         AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
-                        if (am == null) return;
-                        org.json.JSONArray arr = new org.json.JSONArray(json == null || json.isEmpty() ? "[]" : json);
                         SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
-                        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-                        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
-
-                        String prev = sp.getString("alarm_ids", "");
-                        if (!prev.isEmpty()) {
-                            for (String id : prev.split(",")) {
-                                if (id.isEmpty()) continue;
-                                PendingIntent old = PendingIntent.getBroadcast(MainActivity.this, id.hashCode(),
-                                        new Intent(MainActivity.this, AlarmReceiver.class), flags);
-                                try { am.cancel(old); } catch (Exception e) { }
-                            }
-                        }
-                        StringBuilder ids = new StringBuilder();
-                        long now = System.currentTimeMillis();
-                        for (int k = 0; k < arr.length(); k++) {
-                            org.json.JSONObject o = arr.getJSONObject(k);
-                            String id = o.optString("id", String.valueOf(k));
-                            long at = o.optLong("at", 0);
-                            if (at <= now) continue;
-                            Intent i = new Intent(MainActivity.this, AlarmReceiver.class);
-                            i.putExtra("title", o.optString("title", "备忘录提醒"));
-                            i.putExtra("body", o.optString("body", ""));
-                            i.putExtra("id", id.hashCode());
-                            PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, id.hashCode(), i, flags);
-                            try {
-                                /* setAlarmClock = 系统闹钟级别的提醒：不进入 Doze 延迟，到点必响 */
-                                PendingIntent show = PendingIntent.getActivity(MainActivity.this, id.hashCode() + 7,
-                                        new Intent(MainActivity.this, MainActivity.class)
-                                                .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), flags);
-                                am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, show), pi);
-                            } catch (Exception e) {
-                                try { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi); }
-                                catch (Exception e2) { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi); }
-                            }
-                            ids.append(id).append(",");
-                        }
-                        sp.edit().putString("alarm_ids", ids.toString()).apply();
-
-                        // Android 12+ 精确闹钟权限没给时，引导一次到系统页面开启
-                        if (Build.VERSION.SDK_INT >= 31 && arr.length() > 0 && !am.canScheduleExactAlarms()
+                        if (Build.VERSION.SDK_INT >= 31 && am != null && !am.canScheduleExactAlarms()
                                 && sp.getString("exactAsked", null) == null) {
                             sp.edit().putString("exactAsked", "1").apply();
                             try {

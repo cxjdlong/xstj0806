@@ -136,13 +136,16 @@ function fmtTime(ts){
 }
 function toLocalInput(ts){ const d=new Date(ts||Date.now()); const p=n=>String(n).padStart(2,'0');
   return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes()); }
+/* 提醒时间一律取「整分」：秒/毫秒清 0，设 9:15 就是 9:15:00.000 准点响 */
+const MIN_MS=60000;
+function floorMin(ts){ return Math.floor((Number(ts)||0)/MIN_MS)*MIN_MS; }
 
 /* ---------- 原生闹钟同步（App 内使用：AlarmManager 到点通知，锁屏可见） ---------- */
 function syncAlarms(){
   try{
     const N=window.HomeHubNative;
     if(!N || typeof N.setAlarms!=='function') return;
-    const list=memos.filter(m=>m.remindAt && !m.notifiedAt).map(m=>({ id:m.id, title:m.title||'备忘录提醒', body:m.content||'', at:m.remindAt }));
+    const list=memos.filter(m=>m.remindAt && !m.notifiedAt).map(m=>({ id:m.id, title:m.title||'备忘录提醒', body:m.content||'', at:floorMin(m.remindAt) }));
     N.setAlarms(JSON.stringify(list));
   }catch(e){}
 }
@@ -182,7 +185,7 @@ function openEdit(m){
     <div id="remRow" class="${v.remindAt?'':'hide'}">
       <div class="frow"><label>提醒时间</label><input type="datetime-local" id="fRemAt" value="${v.remindAt?toLocalInput(v.remindAt):toLocalInput(Date.now()+3600000)}"></div>
     </div>
-    <div class="tip">到点会弹出通知并响铃（App 锁屏/后台也一样）；需要允许通知权限。打开 App 时也会补检查。</div>
+    <div class="tip">提醒按整分算（选 9:15 就 9:15 准点响，秒数归零）。App 内到点弹通知+响铃，锁屏/后台一样；需要允许通知权限。</div>
     <div class="btn-row">${isNew?'':'<button class="del-btn" id="fDel">删除</button>'}<button class="save-btn" id="fSave">保存</button></div>`;
   $('fRemOn').onchange=()=>{ $('remRow').classList.toggle('hide', !$('fRemOn').checked); };
   $('fSave').onclick=()=>{
@@ -191,9 +194,9 @@ function openEdit(m){
     if(!title && !content){ toast('标题和内容不能都为空'); return; }
     let remindAt=null;
     if($('fRemOn').checked){
-      const v2=$('fRemAt').value; const t=v2?new Date(v2).getTime():0;
+      const v2=$('fRemAt').value; const t=v2?floorMin(new Date(v2).getTime()):0;
       if(!t){ toast('请选择提醒时间'); return; }
-      remindAt=t;
+      remindAt=t;   /* 整分：秒/毫秒归零 */
     }
     if(isNew){
       memos.unshift({ id:Date.now().toString(36)+Math.random().toString(36).slice(2,5), title, content, remindAt, notifiedAt:null, createdAt:Date.now(), updatedAt:Date.now() });
@@ -313,15 +316,18 @@ function beep(){
 }
 function checkDue(){
   const now=Date.now(); let changed=false;
+  const inApp=!!(window.HomeHubNative && typeof window.HomeHubNative.setAlarms==='function');
   memos.forEach(m=>{
-    if(m.remindAt && !m.notifiedAt && m.remindAt<=now){
-      m.notifiedAt=now; changed=true;
-      toast('⏰ '+(m.title||'备忘录')+(m.content?'\n'+m.content.slice(0,40):''), 6000);
-      beep();
-      try{ if(navigator.vibrate) navigator.vibrate([300,150,300]); }catch(e){}
-    }
+    if(!(m.remindAt && !m.notifiedAt && m.remindAt<=now)) return;
+    /* App 内：到点后先等原生闹钟（系统通知+响铃）60 秒；这期间不标记、不重排，
+       否则一标记就会 syncAlarms 把刚排好的 AlarmManager 闹钟取消掉 → 到点不响 */
+    if(inApp && now-floorMin(m.remindAt)<60000) return;
+    m.notifiedAt=now; changed=true;
+    toast('⏰ '+(m.title||'备忘录')+(m.content?'\n'+m.content.slice(0,40):''), 6000);
+    beep();
+    try{ if(navigator.vibrate) navigator.vibrate([300,150,300]); }catch(e){}
   });
-  if(changed){ save(); syncAlarms(); render(); }
+  if(changed){ save(); render(); syncAlarms(); }
 }
 setInterval(checkDue, 15000);
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) checkDue(); });
