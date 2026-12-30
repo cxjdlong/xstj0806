@@ -421,8 +421,14 @@ $('lhPlay').onclick=()=>{ if(curList.length) playQueue(curList,0); else toast('�
 $('btnReload').onclick=()=>{ loadCharts(chartsSrc); };
 
 /* ---------- 音乐设置（飞牛账号 / 自动下载） ---------- */
-function openSheet(){ $('mask').classList.add('show'); $('sheet').classList.add('show'); }
-function closeSheet(){ $('mask').classList.remove('show'); $('sheet').classList.remove('show'); }
+function openSheet(){
+  $('mask').classList.add('show'); $('sheet').classList.add('show');
+  if(inShell) shellPost({type:'hh-mini-hide', on:true});   /* 弹层打开 → 隐藏底部迷你条，避免遮挡 */
+}
+function closeSheet(){
+  $('mask').classList.remove('show'); $('sheet').classList.remove('show');
+  if(inShell) shellPost({type:'hh-mini-hide', on:false});
+}
 $('mask').onclick=closeSheet; $('shClose').onclick=closeSheet;
 function openSet(){
   $('shTitle').textContent='音乐设置';

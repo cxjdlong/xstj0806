@@ -130,11 +130,12 @@ function bcState(){
   nativeMedia();
 }
 function innerPath(){ try{ return innerFrame.contentWindow.location.pathname || ''; }catch(e){ return ''; } }
+let miniHidden = false;   /* 页面弹层打开时置 true，避免迷你条挡住弹层底部 */
 function syncMini(){
   const p = innerPath();
   const hide = (p === '' || p === '/' || p.endsWith('/index.html'));
   const isMusic = p.endsWith('/music.html');
-  const show = isMusic && !hide;
+  const show = isMusic && !hide && !miniHidden;
   $('mini').classList.toggle('show', show);
   if(show && !curSong){
     $('miniName').textContent='未在播放';
@@ -379,6 +380,7 @@ window.addEventListener('message',e=>{
   else if(d.type==='hh-stop'){
     pausedByDrama=true; restoreAt=audio.currentTime||0; audio.pause();
   } else if(d.type==='hh-open'){ $('sheet').classList.add('show'); }
+  else if(d.type==='hh-mini-hide'){ miniHidden=!!d.on; syncMini(); }
 });
 
 /* iframe 换页：从短剧回来自动继续 */
