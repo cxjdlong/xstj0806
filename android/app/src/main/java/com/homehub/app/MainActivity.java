@@ -212,7 +212,7 @@ public class MainActivity extends Activity {
                     try {
                         AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
                         if (am == null) return;
-                        org.json.JSONArray arr = new org.json.JSONArray(json || "[]");
+                        org.json.JSONArray arr = new org.json.JSONArray(json == null || json.isEmpty() ? "[]" : json);
                         SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
                         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
                         if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
@@ -506,6 +506,7 @@ public class MainActivity extends Activity {
     }
 
     private long lastBackTs = 0;
+    private boolean nasFlagInjected = false;
 
     @Override
     public void onBackPressed() {
