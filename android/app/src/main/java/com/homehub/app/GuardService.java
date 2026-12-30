@@ -7,18 +7,50 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 
 /**
- * 闹钟守护前台服务：只要有「未到期的闹钟」就让进程常驻（前台服务通知），
- * 防止魅族/小米等系统在锁屏后把 App 杀掉、连 AlarmManager 闹钟一起清掉 → 到点不响。
+ * 闹钟守护前台服务：
+ * 1) 有待提醒闹钟时让进程常驻（前台通知），防魅族/小米锁屏杀 App 把 AlarmManager 闹钟清掉；
+ * 2) 内含 5 秒心跳的到点检查（与 AlarmManager 双保险）：即使系统没把广播送进来，
+ *    只要进程还活着就在这里兜底触发响铃。
  * 没有待提醒闹钟时自动停止。
  */
 public class GuardService extends Service {
 
     public static final String CH_GUARD = "hh_alarm_guard";
     public static final int NOTIF_ID = 4200;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private boolean loopStarted = false;
+
+    private android.os.PowerManager.WakeLock guardLock;
+
+    private void holdWake() {
+        try {
+            if (guardLock == null) {
+                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    guardLock = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "homehub:guard");
+                    guardLock.setReferenceCounted(false);
+                }
+            }
+            if (guardLock != null) guardLock.acquire(10 * 60 * 1000L);   /* 每次心跳续 10 分钟，熄屏也不让心跳停 */
+        } catch (Exception e) { }
+    }
+
+    private final Runnable tick = new Runnable() {
+        public void run() {
+            holdWake();
+            try { checkDue(); } catch (Exception e) { }
+            try {
+                handler.postDelayed(this, 5000);
+            } catch (Exception e) { }
+        }
+    };
 
     public static void ensure(Context ctx, String nextText) {
         try {
@@ -31,6 +63,43 @@ public class GuardService extends Service {
 
     public static void stop(Context ctx) {
         try { ctx.stopService(new Intent(ctx, GuardService.class)); } catch (Exception e) { }
+    }
+
+    private void checkDue() {
+        SharedPreferences sp = getSharedPreferences(AlarmScheduler.PREFS, MODE_PRIVATE);
+        String json = sp.getString(AlarmScheduler.KEY_JSON, "");
+        if (json == null || json.isEmpty()) return;
+        org.json.JSONArray arr;
+        try { arr = new org.json.JSONArray(json); } catch (Exception e) { return; }
+        long now = System.currentTimeMillis();
+        org.json.JSONArray rest = new org.json.JSONArray();
+        boolean fired = false;
+        StringBuilder firedIds = new StringBuilder();
+        for (int k = 0; k < arr.length(); k++) {
+            try {
+                org.json.JSONObject o = arr.getJSONObject(k);
+                long at = o.optLong("at", 0);
+                if (at > 0 && at <= now) {
+                    String id = o.optString("id", String.valueOf(k));
+                    Intent si = new Intent(this, AlarmService.class);
+                    si.putExtra("title", o.optString("title", "备忘录提醒"));
+                    si.putExtra("body", o.optString("body", ""));
+                    si.putExtra("id", id.hashCode());
+                    try {
+                        if (Build.VERSION.SDK_INT >= 26) startForegroundService(si);
+                        else startService(si);
+                    } catch (Exception e) { }
+                    fired = true;
+                    firedIds.append(id).append(",");
+                } else {
+                    rest.put(o);
+                }
+            } catch (Exception e) { }
+        }
+        if (fired) {
+            sp.edit().putString(AlarmScheduler.KEY_JSON, rest.toString()).apply();
+            AlarmService.writeDiag(this, "guard", "guard-fire " + firedIds);
+        }
     }
 
     @Override
@@ -65,10 +134,22 @@ public class GuardService extends Service {
             } else {
                 startForeground(NOTIF_ID, n);
             }
+            if (!loopStarted) {
+                loopStarted = true;
+                handler.post(tick);
+            }
         } catch (Exception e) {
             try { stopSelf(); } catch (Exception e2) { }
         }
         return START_STICKY;
+    }
+
+    @Override
+    public void onDestroy() {
+        try { handler.removeCallbacks(tick); } catch (Exception e) { }
+        try { if (guardLock != null && guardLock.isHeld()) guardLock.release(); } catch (Exception e) { }
+        loopStarted = false;
+        super.onDestroy();
     }
 
     @Override

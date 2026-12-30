@@ -54,6 +54,12 @@ public class AlarmService extends Service {
             if (all.length() > 3000) all = all.substring(0, 3000);
             sp.edit().putString("alarm_diag", all).apply();
         } catch (Exception e) { }
+        /* 同步上报服务器（原生侧直传，页面没开也能看到） */
+        try {
+            final Context c = ctx.getApplicationContext();
+            final String ev = tag, ms = msg;
+            new Thread(new Runnable() { public void run() { NetLog.post(c, "native:" + ev, ms); } }).start();
+        } catch (Exception e) { }
     }
 
     @Override
@@ -75,6 +81,7 @@ public class AlarmService extends Service {
             } else {
                 startForeground(NOTIF_ID, n);
             }
+            try { stopRing(); } catch (Exception e) { }   /* 重复触发时先停旧铃声，避免叠音 */
             d.append("fg=ok ");
             startRing(d);
             handler.removeCallbacks(stopper);
