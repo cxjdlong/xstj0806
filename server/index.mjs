@@ -268,10 +268,21 @@ function serveStatic(res, pathname) {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost')
-  /* 一键下载短链：/dl → 最新 APK（attachment，点开即下） */
-  if (url.pathname === '/dl' || url.pathname === '/download') {
-    res.writeHead(302, { 'Location': '/homehub-nonas.apk', 'Cache-Control': 'no-store' })
-    return res.end()
+  /* 一键下载短链：/dl、/download、/apk 直接吐 APK 字节（不跳转，避免反代下相对跳转失效） */
+  if (url.pathname === '/dl' || url.pathname === '/download' || url.pathname === '/apk') {
+    try {
+      const buf = fs.readFileSync(path.join(WEB, 'homehub-nonas.apk'))
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.android.package-archive',
+        'Content-Length': buf.length,
+        'Content-Disposition': 'attachment; filename="homehub-nonas.apk"',
+        'Cache-Control': 'no-store',
+      })
+      return res.end(buf)
+    } catch (e) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
+      return res.end('apk not found')
+    }
   }
   if (url.pathname.startsWith('/api/')) {
     if (req.method === 'OPTIONS') {
