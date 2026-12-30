@@ -41,19 +41,19 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 
 /* 三栏：源 | 榜单 | 歌曲 */
 .browse{flex:1;min-height:0;display:flex;gap:8px;padding:10px 10px 150px;margin:0 2px 8px;border-radius:20px;background:#fff;box-shadow:var(--shadow)}
-.bsrc{width:62px;flex:none;display:flex;flex-direction:column;gap:2px;overflow-y:auto;scrollbar-width:none;padding-top:2px}
+.bsrc{width:52px;flex:none;display:flex;flex-direction:column;gap:2px;overflow-y:auto;scrollbar-width:none;padding-top:2px}
 .bsrc::-webkit-scrollbar{display:none}
 .st{border:0;border-radius:8px;padding:11px 1px;font-size:11px;font-weight:600;text-align:center;line-height:1.25;
   background:transparent;color:#90a0b6;cursor:pointer;flex:none;transition:.15s}
 .st.on{color:#2563eb;font-weight:800}
-.bcharts{width:88px;flex:none;display:flex;flex-direction:column;gap:1px;overflow-y:auto;scrollbar-width:none;
+.bcharts{width:92px;flex:none;display:flex;flex-direction:column;gap:1px;overflow-y:auto;scrollbar-width:none;
   padding:2px 0 0 8px;border-left:1px solid #edf0f5}
 .bcharts::-webkit-scrollbar{display:none}
-.ch{border:0;border-radius:8px;padding:8px 2px;font-size:12px;font-weight:600;text-align:left;line-height:1.3;
+.ch{border:0;border-radius:8px;padding:8px 2px;font-size:11px;font-weight:600;text-align:left;line-height:1.3;letter-spacing:-.1px;
   background:transparent;color:#5d6979;cursor:pointer;flex:none;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;transition:.15s}
 .ch.on{color:#2563eb;font-weight:800}
-.bsongs{flex:1;min-width:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:0 2px 8px}
+.bsongs{flex:1;min-width:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:4px 6px 8px;border-radius:14px;background:rgba(255,255,255,.72)}
 .bsongs::-webkit-scrollbar{display:none}
 .empty{padding:20px 6px;text-align:center;color:#9aa3b2;font-size:12px}
 .srow{display:flex;align-items:center;gap:6px;padding:8px 6px;border-radius:12px;background:rgba(255,255,255,.86);
@@ -300,11 +300,22 @@ function renderFavCharts(){
   let body='';
   if(!favCharts.length) body='<div class="empty">还没有收藏的榜单<br>在榜单页点 ★ 收藏</div>';
   else body=favCharts.map((c,i)=>`<div class="favrow">
-      <div class="fi" data-chart="${i}"><b>${esc(c.name)}</b><span>${esc(SRC_NAMES[c.source]||c.source||'')}</span></div>
+      <div class="fi" data-chart="${i}"><b>${esc(c.name)}</b><span>${esc(SRC_NAMES[c.source]||c.source||'')}${typeof c.count==='number'?(' · '+c.count+' 首'):''}</span></div>
       <button class="fbtn2" data-fplay="${i}">▶ 播放</button>
       <button class="fbtn2 imp" data-fimp="${i}">⇩ 飞牛</button>
     </div>`).join('');
   $('songsList').innerHTML = likedHeadHtml() + body;
+  /* 没缓存的榜单：后台查一次歌曲数并回填 */
+  favCharts.forEach((c,i)=>{
+    if(typeof c.count==='number') return;
+    fetch('/api/music/chart?id='+encodeURIComponent(c.id)+'&source='+encodeURIComponent(c.source))
+      .then(r=>r.json()).then(r=>{
+        if(!r || !r.ok) return;
+        c.count=(r.list||[]).length;
+        store.set('hh-fav-charts', favCharts);
+        if(likedMode && favTab==='charts') renderFavCharts();
+      }).catch(()=>{});
+  });
 }
 function renderSongs(){
   if(likedMode && favTab==='charts'){ renderFavCharts(); return; }
@@ -479,14 +490,14 @@ function openSet(){
   $('setLogin').onclick=async()=>{
     const nm=$('setUser').value.trim();
     if(!nm){
-      if(fUser){ fUser=''; store.set('hh-fnos-user',''); closeSheet(); toast('已退出飞牛账号登录'); return; }
+      if(fUser){ fUser=''; store.set('hh-fnos-user',''); syncLibBtn(); closeSheet(); toast('已退出飞牛账号登录'); return; }
       toast('请输入飞牛音乐账号'); return;
     }
     const b=$('setLogin'); b.disabled=true; b.textContent='验证中…';
     try{
       const r=await fetch('/api/music/nas/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:nm})}).then(r=>r.json());
       if(!r.ok) throw new Error(r.error||'验证失败');
-      fUser=r.user; store.set('hh-fnos-user', fUser);
+      fUser=r.user; store.set('hh-fnos-user', fUser); syncLibBtn();
       toast('飞牛账号已验证：'+fUser);
       openSet();
     }catch(e){ toast('验证失败：'+(e.message||'')); b.disabled=false; b.textContent=fUser?'重新验证 / 退出登录':'验证并登录'; }
@@ -594,6 +605,9 @@ async function importFavChart(i){
 
 /* ---------- 曲库管理（列出 / 删除保护 / 一键去重） ---------- */
 let libPage=1, libQ='', libTimer=null;
+function syncLibBtn(){
+  const b=$('btnLib'); if(b) b.style.display = fUser ? '' : 'none';
+}
 function needFnos(){
   if(fUser) return true;
   toast('曲库管理需要先登录飞牛音乐账号');
@@ -666,6 +680,7 @@ function pageSwipeBack(){
 }
 
 /* 启动 */
+syncLibBtn();
 loadCharts('wy');
 setTimeout(nasFlushPending, 2500);
 (function(){

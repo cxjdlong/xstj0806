@@ -497,17 +497,27 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (web != null && web.canGoBack()) {
-            web.goBack();
-        } else {
-            long now = System.currentTimeMillis();
-            if (now - lastBackTs < 2000) {
-                super.onBackPressed();
-            } else {
-                lastBackTs = now;
-                Toast.makeText(this, "再按一次返回键退出", Toast.LENGTH_SHORT).show();
-            }
-        }
+        if (web == null) { super.onBackPressed(); return; }
+        /* 侧滑/返回键：只在当前板块内部返回（交给页面 pageSwipeBack），不跨板块回首页；
+           在首页根目录时：2 秒内再按一次退出 App */
+        web.evaluateJavascript(
+                "(function(){var p=(location.pathname.split('/').pop()||'index.html');" +
+                "if(p!=='index.html'){ try{ if(typeof pageSwipeBack==='function') pageSwipeBack(120); }catch(e){} return 'stay'; }" +
+                "return 'root';})()",
+                new android.webkit.ValueCallback<String>() {
+                    @Override
+                    public void onReceiveValue(String v) {
+                        String s = v == null ? "" : v.replace("\"", "");
+                        if ("stay".equals(s)) return;
+                        long now = System.currentTimeMillis();
+                        if (now - lastBackTs < 2000) {
+                            finish();
+                        } else {
+                            lastBackTs = now;
+                            Toast.makeText(MainActivity.this, "再按一次返回键退出", Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                });
     }
 
     @Override
