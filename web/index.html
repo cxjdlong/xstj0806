@@ -40,6 +40,10 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .chead .ic svg{width:13px;height:13px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .chead h2{margin:0;font-size:14px;font-weight:700;letter-spacing:.3px;white-space:nowrap}
 .chead .more{margin-left:auto;color:#b9c1ce;font-size:16px;letter-spacing:1px;line-height:1;cursor:pointer;padding:0 2px}
+.chead .wbtn{margin-left:6px;width:24px;height:24px;border:0;background:#f4f7fb;border-radius:8px;display:flex;align-items:center;justify-content:center;
+  color:#7a8699;cursor:pointer;flex:none;padding:0}
+.chead .wbtn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+.card.full .chead .wbtn{color:#2563eb;background:#e8f1ff}
 .card.sel{outline:2px solid var(--accent);box-shadow:0 14px 30px rgba(59,130,246,.18);z-index:6}
 .card.sel>.chead h2,.card.sel .drag-handle .hi{color:var(--accent2);-webkit-text-stroke:.7px var(--accent2);text-shadow:0 0 1px var(--accent-soft)}
 .h{display:none;position:absolute;background:#fff;border:1.5px solid var(--accent);z-index:8;border-radius:3px;box-shadow:0 1px 4px rgba(28,52,97,.14)}
@@ -317,32 +321,44 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     if(o&&Array.isArray(o.order)&&o.order.length===DEF_ORDER.length&&o.order.every(id=>el(id))) order=o.order;
     if(o&&o.h) Object.keys(DEF_H).forEach(id=>{ if(typeof o.h[id]==='number') hs[id]=o.h[id]; });
     if(hs.music<196) hs.music=196;
-    if(o&&o.cols) Object.keys(o.cols).forEach(id=>{ const c=el(id); if(c&&(o.cols[id]==='L'||o.cols[id]==='R')&&id!=='hero') c.dataset.col=o.cols[id]; });
+    if(o&&o.cols) Object.keys(o.cols).forEach(id=>{ const c=el(id); if(c&&id!=='hero') c.dataset.col = (o.cols[id]==='F' ? 'F' : 'L'); });
   }catch(e){}
 
   cards.forEach(c=>{
     c.style.height=hs[c.id]+'px';
     c.insertAdjacentHTML('beforeend','<span class="h s"></span><span class="h sw"></span><span class="h se"></span>');
+    if(c.id!=='hero'){
+      const head=c.querySelector('.chead');
+      if(head){
+        const b=document.createElement('button');
+        b.type='button'; b.className='wbtn'; b.title='单排 / 左右 切换';
+        b.innerHTML='<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke-dasharray="3 3"/></svg>';
+        b.addEventListener('click',ev=>{
+          ev.stopPropagation(); ev.preventDefault();
+          c.dataset.col = (c.dataset.col==='F') ? 'L' : 'F';
+          layout(); save();
+          select(c);
+        });
+        head.appendChild(b);
+      }
+    }
   });
   order.forEach(id=>canvas.appendChild(el(id)));
 
   function layout(){
-    const kids=[...canvas.children];
+    const kids=[...canvas.children].filter(k=>k.classList&&k.classList.contains('card'));
     let i=0;
     while(i<kids.length){
-      const a=kids[i], ca=colOf(a);
-      const b=kids[i+1], cb=b?colOf(b):null;
-      if(ca!=='F' && b && cb!=='F'){
-        if(cb===ca){ b.dataset.col=(ca==='L'?'R':'L'); }
-        setSpan(a,false); setSpan(b,false); i+=2;
-      }else{
-        setSpan(a,true); i+=1;
-      }
+      const a=kids[i], b=kids[i+1];
+      const aF = a.dataset.col==='F';
+      const bF = b ? (b.dataset.col==='F') : true;
+      if(!aF && b && !bF){ setSpan(a,'L'); setSpan(b,'R'); i+=2; }
+      else { setSpan(a,'F'); i+=1; }
     }
   }
-  function setSpan(node,full){
-    node.classList.toggle('full',full);
-    node.style.gridColumn = full ? '1 / 3' : (colOf(node)==='L' ? '1' : '2');
+  function setSpan(node,pos){
+    node.classList.toggle('full',pos==='F');
+    node.style.gridColumn = pos==='F' ? '1 / 3' : (pos==='L'?'1':'2');
   }
   layout();
 
