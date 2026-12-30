@@ -233,6 +233,17 @@ public class MainActivity extends Activity {
                 }});
             }
 
+            /** 打开本 App 的系统设置页（开通知/后台/自启动/电池优化用） */
+            @android.webkit.JavascriptInterface
+            public void openAppSettings() {
+                runOnUiThread(new Runnable() { public void run() {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:" + getPackageName())));
+                    } catch (Exception e) { }
+                }});
+            }
+
             /** 诊断：把原生闹钟侧状态（排程/广播/响铃/音量/权限）回传给页面上报 */
             @android.webkit.JavascriptInterface
             public String alarmDiag() {
