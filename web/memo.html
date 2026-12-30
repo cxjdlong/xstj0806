@@ -364,6 +364,32 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) checkDue
 /* 启动 */
 render(); syncAlarms(); alog('boot',{}); setTimeout(checkDue, 1500);
 
+/* 系统在冻结本 App（心跳断档 / 不在电池白名单）→ 顶部红条 + 一键申请 */
+function checkFreeze(){
+  try{
+    const N=window.HomeHubNative;
+    if(!N || typeof N.alarmDiag!=='function') return;
+    const d=JSON.parse(N.alarmDiag()||'{}');
+    const frozen=(d.diag||'').includes('heartbeat gap');
+    let ignored=true;
+    try{ if(typeof N.isIgnoringBatteryOpt==='function') ignored=!!N.isIgnoringBatteryOpt(); }catch(e){}
+    if(!frozen && ignored) return;
+    const b=document.createElement('div');
+    b.style.cssText='margin:10px 12px;padding:10px 12px;border-radius:12px;background:#ffe3e3;color:#a12b2b;font-size:13px;line-height:1.7';
+    b.innerHTML='⚠️ 系统在冻结本 App'+(frozen?'（检测到心跳断档）':'（未加入电池白名单）')+'，锁屏/后台到点会被推迟。<br>'
+      +'<span style="display:inline-block;margin-top:6px;padding:6px 12px;border-radius:10px;background:#d9453f;color:#fff" onclick="requestBatteryOpt()">① 一键：不优化电池</span> '
+      +'<span style="display:inline-block;margin-top:6px;padding:6px 12px;border-radius:10px;background:#8a5cf6;color:#fff" onclick="openAppSettings()">② 系统设置</span><br>'
+      +'<span style="font-size:12px">再做：手机管家 → 后台管理 → 本 App 允许后台运行 + 自启动；最近任务里给它加锁</span>';
+    const top=document.querySelector('.topbar');
+    if(top && top.parentNode) top.parentNode.insertBefore(b, top.nextSibling);
+  }catch(e){}
+}
+function requestBatteryOpt(){
+  const N=window.HomeHubNative;
+  if(N && typeof N.requestBatteryOpt==='function'){ N.requestBatteryOpt(); alog('reqBatteryOpt',{}); }
+  else toast('仅 App 内可用');
+}
+
 /* App 版本检查：原生桥在但没有 alarmDiag → 装的是旧包(<2.0)，闹钟兜底与诊断没生效 */
 (function(){ try{
   const N=window.HomeHubNative;
@@ -375,6 +401,7 @@ render(); syncAlarms(); alog('boot',{}); setTimeout(checkDue, 1500);
     if(top && top.parentNode) top.parentNode.insertBefore(d, top.nextSibling);
   }
 }catch(e){} })();
+setTimeout(checkFreeze, 800);
 
 /* 左右滑动返回：关弹层 */
 function pageSwipeBack(){

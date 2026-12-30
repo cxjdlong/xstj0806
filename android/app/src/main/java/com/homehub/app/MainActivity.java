@@ -233,6 +233,31 @@ public class MainActivity extends Activity {
                 }});
             }
 
+            /** 一键申请「忽略电池优化」（系统弹窗点"允许"即免冻结） */
+            @android.webkit.JavascriptInterface
+            public void requestBatteryOpt() {
+                runOnUiThread(new Runnable() { public void run() {
+                    try {
+                        Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                Uri.parse("package:" + getPackageName()));
+                        startActivity(i);
+                    } catch (Exception e) {
+                        try {
+                            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                        } catch (Exception e2) { }
+                    }
+                }});
+            }
+
+            /** 是否已在电池优化白名单 */
+            @android.webkit.JavascriptInterface
+            public boolean isIgnoringBatteryOpt() {
+                try {
+                    android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+                    return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+                } catch (Exception e) { return false; }
+            }
+
             /** 打开本 App 的系统设置页（开通知/后台/自启动/电池优化用） */
             @android.webkit.JavascriptInterface
             public void openAppSettings() {
