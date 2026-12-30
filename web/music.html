@@ -261,7 +261,7 @@ function setHead(title, count){
   const c=$('lhCount'); if(c) c.textContent = (typeof count==='number') ? (count+' 首') : '';
 }
 function selectChart(id){
-  curChartId=id; clearQuick(); setTwoCol(false); likedMode=false;
+  curChartId=id; clearQuick(); setTwoCol(false); likedMode=false; fnMode=false;
   const c=charts.find(x=>String(x.id)===String(id));
   setHead(c?c.name:'榜单');
   $('chartsCol').querySelectorAll('.ch').forEach(b=>b.classList.toggle('on', b.dataset.id==id));
@@ -337,7 +337,19 @@ function renderFavCharts(){
       }).catch(()=>{});
   });
 }
+let fnMode=false;   /* 飞牛歌单「曲目视图」：点 ▶ 后右栏显示该歌单曲目并高亮正在播的那首 */
+function renderFnTracks(){
+  const pre=likedHeadHtml();
+  if(!curList.length){ $('songsList').innerHTML=pre+'<div class="empty">这个歌单里没有可播曲目</div>'; return; }
+  $('songsList').innerHTML = pre + curList.map((t,i)=>{
+    const playing = curSong && String(curSong.songmid)===String(t.songmid);
+    return `<div class="srow${playing?' playing':''}" data-i="${i}">
+      <div class="sm"><b>${playing?'<span class="pl">▶</span>':''}${esc(t.name)}</b><span>${esc(t.singer||'')}</span></div>
+    </div>`;
+  }).join('');
+}
 function renderSongs(){
+  if(fnMode){ renderFnTracks(); return; }
   if(likedMode && favTab==='charts'){ renderFavCharts(); return; }
   if(likedMode && favTab==='fn'){ renderFnPlaylists(); return; }
   const pre = likedMode ? likedHeadHtml() : '';
@@ -357,7 +369,7 @@ let searchTimer=null;
 async function doSearch(kw){
   if(!kw.trim()) return;
   $('chartsCol').querySelectorAll('.ch').forEach(b=>b.classList.remove('on'));
-  clearQuick(); likedMode=false;
+  clearQuick(); likedMode=false; fnMode=false;
   setHead('搜索：'+kw.trim());
   $('songsList').innerHTML='<div class="empty">搜索中…</div>';
   try{
@@ -398,6 +410,7 @@ async function playIndex(i){
   if(!playList.length) return;
   curIdx=(i+playList.length)%playList.length;
   const s=playList[curIdx];
+  curSong=s; if(fnMode) renderFnTracks();
   if(s.source==='nas' && !s.key){
     try{
       const rr=await fetch('/api/music/nas/resolve?name='+encodeURIComponent(s.name||'')+'&singer='+encodeURIComponent(s.singer||'')).then(r=>r.json());
@@ -463,19 +476,19 @@ function setTwoCol(on){
   c.style.display = on ? 'none' : '';
 }
 function showLiked(){
-  clearQuick(); $('qLiked').classList.add('on'); setTwoCol(true); likedMode=true; favTab='songs';
+  clearQuick(); $('qLiked').classList.add('on'); setTwoCol(true); likedMode=true; favTab='songs'; fnMode=false;
   curList=liked.slice(); setHead('我的收藏', curList.length); renderFavBtn();
   $('chartsCol').querySelectorAll('.ch').forEach(b=>b.classList.remove('on'));
   $('songsCol').scrollTop=0; renderSongs();
 }
 function showRecent(){
-  clearQuick(); $('qRecent').classList.add('on'); setTwoCol(true); likedMode=false;
+  clearQuick(); $('qRecent').classList.add('on'); setTwoCol(true); likedMode=false; fnMode=false;
   curList=recent.slice(); setHead('最近播放', curList.length); renderFavBtn();
   $('chartsCol').querySelectorAll('.ch').forEach(b=>b.classList.remove('on'));
   $('songsCol').scrollTop=0; renderSongs();
 }
 function showQueue(){
-  clearQuick(); $('qQueue').classList.add('on'); setTwoCol(true); likedMode=false;
+  clearQuick(); $('qQueue').classList.add('on'); setTwoCol(true); likedMode=false; fnMode=false;
   const sh = store.get('hh-shell',null) || {};
   const q = (playList.length ? playList : (sh.list||[])).slice();
   curList=q; setHead('播放列表', curList.length); renderFavBtn();
@@ -672,6 +685,7 @@ async function cancelChartSync(i){
 /* ---------- 飞牛歌单（列出来直接播放） ---------- */
 let fnPls=[];
 async function renderFnPlaylists(){
+  fnMode=false;
   if(!fUser){ $('songsList').innerHTML=likedHeadHtml()+'<div class="empty">先到音乐设置里登录飞牛账号</div>'; return; }
   $('songsList').innerHTML=likedHeadHtml()+'<div class="empty">加载飞牛歌单…</div>';
   try{
@@ -699,6 +713,8 @@ async function playFnPlaylist(i){
     hideToast();
     const miss=all.length-items.length;
     toast('播放飞牛歌单：'+p.name+(miss?('（'+miss+' 首曲库没找到，已跳过）'):''));
+    fnMode=true; curList=items.slice(); curSong=items[0];
+    setHead(p.name, items.length); renderSongs();
     playQueue(items,0);
   }catch(e){ toast('播放失败：'+(e.message||'')); }
 }
