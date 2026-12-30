@@ -170,30 +170,8 @@ public class AlarmService extends Service {
             }
         } catch (Throwable e) { Diag.write(this, "svc", "audio ERR " + e); }
 
-        /* 铃声：优先系统默认闹铃（系统设置里配的那个），空文件/读不到时退系统铃声 → 内置 alarm.wav → ToneGenerator */
-        boolean ok = false;
-        Uri sysAlarm = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-        if (uriHasData(sysAlarm)) ok = startPlayer(sysAlarm);
-        else Diag.write(this, "svc", "sys alarm uri empty/absent: " + sysAlarm);
-        if (!ok) {
-            Uri sysRing = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-            if (uriHasData(sysRing)) ok = startPlayer(sysRing);
-        }
-        if (!ok) ok = startPlayer(Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.alarm));
-        if (!ok) {
-            try {
-                tone = new ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME);
-                toneTask = new Runnable() { public void run() {
-                    try { if (tone != null) tone.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 800); } catch (Throwable ignore) { }
-                    try { handler.postDelayed(this, 1000); } catch (Throwable ignore) { }
-                }};
-                handler.post(toneTask);
-                ok = true;
-                Diag.write(this, "svc", "sound=toneGenerator");
-            } catch (Throwable e) { Diag.write(this, "svc", "tone ERR " + e); }
-        }
-        Diag.write(this, "svc", "sound=" + (ok ? "ok" : "FAIL"));
-
+        /* 铃声：系统默认闹铃 → 系统来电铃声 → 内置 alarm.wav（出错才逐级退，正常就用系统默认） */
+        playNext(0);
         /* 震动 */
         try {
             vib = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
@@ -206,48 +184,60 @@ public class AlarmService extends Service {
         } catch (Throwable e) { Diag.write(this, "svc", "vib ERR " + e); }
     }
 
-    /** 探测系统铃声 uri 是否真的有数据（个别 ROM 的 alarm_alert 指向空文件 → 会静音"播放"） */
-    private boolean uriHasData(Uri uri) {
-        if (uri == null) return false;
-        try {
-            android.content.res.AssetFileDescriptor fd = getContentResolver().openAssetFileDescriptor(uri, "r");
-            if (fd == null) return false;
-            long len = fd.getLength();
-            try { fd.close(); } catch (Throwable ignore) { }
-            Diag.write(this, "svc", "uri " + uri + " len=" + len);
-            return len != 0;
-        } catch (Throwable e) {
-            Diag.write(this, "svc", "uri probe ERR " + e.getClass().getSimpleName() + " " + uri);
-            return false;
-        }
+    private Uri[] candidates() {
+        return new Uri[]{
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+                Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.alarm)
+        };
     }
 
-    private boolean startPlayer(Uri uri) {
-        if (uri == null) return false;
+    /** 按候选顺序播放：MediaPlayer 出错（onError）才退到下一档 */
+    private void playNext(int idx) {
+        Uri[] list = candidates();
+        if (idx >= list.length) {
+            startTone();
+            return;
+        }
+        Uri uri = list[idx];
+        if (uri == null) { playNext(idx + 1); return; }
         try {
-            final String tag = uri.toString();
+            Diag.write(this, "svc", "try " + idx + " " + uri);
             MediaPlayer p = new MediaPlayer();
             if (Build.VERSION.SDK_INT >= 21) p.setAudioAttributes(attrs());
             else p.setAudioStreamType(AudioManager.STREAM_ALARM);
             p.setDataSource(this, uri);
             p.setLooping(true);
+            final int nextIdx = idx + 1;
             p.setOnPreparedListener(m -> {
-                try { m.start(); Diag.write(this, "svc", "playing " + tag); }
-                catch (Throwable e) { Diag.write(this, "svc", "start ERR " + e); }
+                try { m.start(); Diag.write(this, "svc", "playing " + uri); }
+                catch (Throwable e) { playNext(nextIdx); }
             });
             p.setOnErrorListener((m, what, extra) -> {
-                Diag.write(this, "svc", "player error " + what + "/" + extra + " " + tag);
+                Diag.write(this, "svc", "player error " + what + "/" + extra + " " + uri);
+                try { m.stop(); m.release(); } catch (Throwable ignore) { }
+                if (mp == m) mp = null;
+                playNext(nextIdx);
                 return true;
             });
             p.prepareAsync();
             mp = p;
-            return true;
         } catch (Throwable e) {
             Diag.write(this, "svc", "prepare ERR " + e + " uri=" + uri);
-            try { if (mp != null) mp.release(); } catch (Throwable ignore) { }
-            mp = null;
-            return false;
+            playNext(idx + 1);
         }
+    }
+
+    private void startTone() {
+        try {
+            tone = new ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME);
+            toneTask = new Runnable() { public void run() {
+                try { if (tone != null) tone.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 800); } catch (Throwable ignore) { }
+                try { handler.postDelayed(this, 1000); } catch (Throwable ignore) { }
+            }};
+            handler.post(toneTask);
+            Diag.write(this, "svc", "sound=toneGenerator");
+        } catch (Throwable e) { Diag.write(this, "svc", "tone ERR " + e); }
     }
 
     private void stopRing() {

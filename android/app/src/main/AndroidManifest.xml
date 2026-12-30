@@ -37,7 +37,6 @@
         </activity>
         <service android:name=".PlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service android:name=".AlarmService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
-        <service android:name=".GuardService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
 
         <!-- 全屏闹钟：锁屏/息屏到点也亮屏显示（照搬记账 App 方案） -->
         <activity
