@@ -380,6 +380,11 @@ $('sheetMode2').onclick=cycleMode;
 $('btnMode3').onclick=cycleMode;
 $('miniOpen').onclick=()=>$('sheet').classList.add('show');
 $('sheetClose').onclick=()=>$('sheet').classList.remove('show');
+/* 歌词页（全屏播放器）空白处点一下关闭；点歌词行/按钮/进度条不关 */
+$('sheet').addEventListener('click',e=>{
+  if(e.target.closest('button,.bar,.ctl,.l')) return;
+  $('sheet').classList.remove('show');
+});
 $('btnStop').onclick=()=>{ audio.pause(); audio.currentTime=0; playList=[]; curIdx=-1; curSong=null; $('mini').classList.remove('show'); $('sheet').classList.remove('show'); store.set('hh-shell',null); try{ if(window.HomeHubNative&&window.HomeHubNative.clearMedia) window.HomeHubNative.clearMedia(); }catch(e){} };
 $('lrcBox').addEventListener('click',e=>{ const el=e.target.closest('.l'); if(el&&lyricLines[Number(el.dataset.i)]){ audio.currentTime=lyricLines[Number(el.dataset.i)].t; } });
 
