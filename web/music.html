@@ -136,6 +136,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .lvbar2 .synced{flex:1;min-width:120px;font-size:12px;color:#18a957;font-weight:700}
 .lva.warn{width:auto;margin-top:0;padding:8px 12px;background:#f2f5fa;color:#7a8699}
 .fbtn2.imp.on{background:#e6f7ee;color:#18a957}
+.fbtn2.del{background:#ffe9e7;color:#d9453f}
 /* 曲库管理 */
 .libbar{display:flex;gap:8px;margin-bottom:10px}
 .libbar input{flex:1;min-width:0;border:0;outline:0;background:#f4f7fb;border-radius:11px;padding:10px 12px;font-size:13px;font-family:inherit;color:var(--txt)}
@@ -460,6 +461,8 @@ $('songsCol').addEventListener('click',e=>{
   if(unf){ cancelFavSync(); return; }
   const fnun=e.target.closest('[data-fnun]');
   if(fnun){ cancelChartSync(Number(fnun.dataset.fnun)); return; }
+  const fndel=e.target.closest('[data-fndel]');
+  if(fndel){ deleteFnPlaylistRow(Number(fndel.dataset.fndel)); return; }
   const fnpl=e.target.closest('[data-fnplay]');
   if(fnpl){ playFnPlaylist(Number(fnpl.dataset.fnplay)); return; }
   const fnopen=e.target.closest('[data-fnopen]');
@@ -696,6 +699,7 @@ async function renderFnPlaylists(){
     $('songsList').innerHTML=likedHeadHtml()+fnPls.map((p,i)=>`<div class="favrow">
         <div class="fi" data-fnopen="${i}"><b>${esc(p.name)}</b><span>${typeof p.count==='number'?(p.count+' 首'):''}</span></div>
         <button class="fbtn2" data-fnplay="${i}">▶ 播放</button>
+        <button class="fbtn2 del" data-fndel="${i}">删除</button>
       </div>`).join('');
   }catch(e){
     $('songsList').innerHTML=likedHeadHtml()+'<div class="empty">加载失败：'+esc(e.message)+'</div>';
@@ -717,6 +721,21 @@ async function playFnPlaylist(i){
     setHead(p.name, items.length); renderSongs();
     playQueue(items,0);
   }catch(e){ toast('播放失败：'+(e.message||'')); }
+}
+
+async function deleteFnPlaylistRow(i){
+  const p=fnPls[i]; if(!p) return;
+  if(!confirm('删除飞牛歌单「'+p.name+'」？\n（只删歌单，曲库里的歌曲文件不删）')) return;
+  try{
+    const r=await fetch('/api/music/nas/playlist/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:fUser, guid:p.guid})}).then(r=>r.json());
+    if(!r.ok) throw new Error(r.error||'删除失败');
+    /* 若这个歌单是本地同步出来的，把同步状态也清掉 */
+    const st=getSync();
+    if(st.fav && st.fav.guid===p.guid){ delete st.fav; setSync(st); }
+    if(st.charts){ let ch=false; Object.keys(st.charts).forEach(k=>{ if(st.charts[k] && st.charts[k].guid===p.guid){ delete st.charts[k]; ch=true; } }); if(ch) setSync(st); }
+    toast('已删除飞牛歌单「'+p.name+'」');
+    renderFnPlaylists();
+  }catch(e){ toast('删除失败：'+(e.message||'')); }
 }
 
 /* ---------- 曲库管理（列出 / 删除保护 / 一键去重） ---------- */
