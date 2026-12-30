@@ -481,18 +481,13 @@ $('mask').onclick=closeSheet; $('shClose').onclick=closeSheet;
 function openSet(){
   $('shTitle').textContent='音乐设置';
   $('shBody').innerHTML=`
-    <div class="frow"><label>飞牛账号</label><input id="setUser" placeholder="飞牛音乐账号（可选）" value="${esc(fUser)}"></div>
-    <div class="tip">${fUser?('已登录：<b>'+esc(fUser)+'</b>（曲库管理/建歌单需要登录）'):'不登录也能听歌、收藏；只有曲库管理（删除/去重）和导入飞牛歌单需要登录飞牛音乐账号。'}</div>
-    <button class="fbtn2" id="setLogin" style="width:100%;padding:10px;border-radius:12px;font-size:13px">${fUser?'重新验证 / 退出登录':'验证并登录'}</button>
-    <div class="swrow"><span>收藏歌曲时同时下载到飞牛音乐</span><label class="switch"><input type="checkbox" id="setAuto" ${fAuto?'checked':''}><i></i></label></div>
-    <div class="tip">打开后：点爱心收藏时会在后台把这首歌下载进 NAS 曲库；没成功的歌会在下次打开 App 时自动补下载。</div>
-    <button class="save-btn" id="saveSet">保存</button>`;
+    <div class="frow"><label>飞牛账号</label><input id="setUser" placeholder="飞牛音乐账号（可选）" value="${esc(fUser)}"><button class="fbtn2" id="setLogin" style="padding:9px 10px">${fUser?'重新验证':'验证登录'}</button></div>
+    ${fUser?`<div class="frow" style="margin-top:-2px"><label></label><span class="logstate" style="flex:1;font-size:12.5px;color:#18a957;font-weight:600">已登录：${esc(fUser)}</span><button class="fbtn2" id="setLogout" style="padding:8px 10px">退出登录</button></div>`:''}
+    <div class="swrow"><span>收藏时同时下载到飞牛音乐</span><label class="switch"><input type="checkbox" id="setAuto" ${fAuto?'checked':''}><i></i></label></div>
+    <div class="tip">开关点一下立即生效并存好：打开后，点爱心收藏时会在后台把这首歌下载进 NAS 曲库；没成功的歌会在下次打开 App 时自动补下载。曲库管理/导入飞牛歌单需要先登录飞牛账号。</div>`;
   $('setLogin').onclick=async()=>{
     const nm=$('setUser').value.trim();
-    if(!nm){
-      if(fUser){ fUser=''; store.set('hh-fnos-user',''); syncLibBtn(); closeSheet(); toast('已退出飞牛账号登录'); return; }
-      toast('请输入飞牛音乐账号'); return;
-    }
+    if(!nm){ toast('请输入飞牛音乐账号'); return; }
     const b=$('setLogin'); b.disabled=true; b.textContent='验证中…';
     try{
       const r=await fetch('/api/music/nas/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:nm})}).then(r=>r.json());
@@ -500,12 +495,15 @@ function openSet(){
       fUser=r.user; store.set('hh-fnos-user', fUser); syncLibBtn();
       toast('飞牛账号已验证：'+fUser);
       openSet();
-    }catch(e){ toast('验证失败：'+(e.message||'')); b.disabled=false; b.textContent=fUser?'重新验证 / 退出登录':'验证并登录'; }
+    }catch(e){ toast('验证失败：'+(e.message||'')); b.disabled=false; b.textContent=fUser?'重新验证':'验证登录'; }
   };
-  $('saveSet').onclick=()=>{
+  if($('setLogout')) $('setLogout').onclick=()=>{
+    fUser=''; store.set('hh-fnos-user',''); syncLibBtn(); openSet(); toast('已退出飞牛账号登录');
+  };
+  $('setAuto').onchange=()=>{
     fAuto=$('setAuto').checked;
     store.set('hh-fnos-autodl', fAuto?'1':'0');
-    closeSheet(); toast('设置已保存');
+    toast(fAuto?'已开启：收藏时同步下载到飞牛音乐':'已关闭：收藏不同步下载');
   };
   openSheet();
 }
