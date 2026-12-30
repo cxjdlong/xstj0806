@@ -249,6 +249,54 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) checkDue
 
 /* 启动 */
 render(); syncAlarms(); setTimeout(checkDue, 1500);
+
+/* 左右滑动返回：关弹层 */
+function pageSwipeBack(){
+  if(document.getElementById('sheet').classList.contains('show')) closeSheet();
+}
 </script>
+
+<script>
+/* 跟随首页主题（hh-bg）：背景色 + 全站卡片统一染色 */
+(function(){
+  function hex2rgb(h){ h=(h||'#ffffff').replace('#',''); if(h.length===3) h=h.split('').map(c=>c+c).join(''); return [parseInt(h.slice(0,2),16)||255,parseInt(h.slice(2,4),16)||255,parseInt(h.slice(4,6),16)||255]; }
+  function styleEl(){ let s=document.getElementById('hhtheme'); if(!s){ s=document.createElement('style'); s.id='hhtheme'; document.head.appendChild(s); } return s; }
+  function applyTheme(){
+    let b=null; try{ b=JSON.parse(localStorage.getItem('hh-bg')||'null'); }catch(e){}
+    const st=styleEl();
+    if(!b){ st.textContent=''; return; }
+    if(b.type==='color'){
+      const c=b.v||'#ffffff'; const a=hex2rgb(c); const k=.65;
+      const tint='rgb('+Math.round(a[0]*(1-k)+255*k)+','+Math.round(a[1]*(1-k)+255*k)+','+Math.round(a[2]*(1-k)+255*k)+')';
+      st.textContent=':root{--card:'+tint+'!important}'
+        +'.phone{background:'+c+'!important}'
+        +'.card,.memo,.srow,.sheet,.sheet .sh-b{background:var(--card)!important}'
+        +'.srow.playing{background:#f5f9ff!important}';
+    } else if(b.type==='image'){
+      st.textContent='.phone{background:#fff url("'+b.v+'") center/cover no-repeat!important}'
+        +'.card,.memo,.srow,.sheet{background:rgba(255,255,255,.84)!important}';
+    }
+  }
+  applyTheme();
+  window.addEventListener('storage', e=>{ if(e.key==='hh-bg') applyTheme(); });
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) applyTheme(); });
+})();
+</script>
+
+<script>
+/* 左右滑动返回：退到当前板块的上一层/默认，不跳回首页 */
+(function(){
+  let x0=0,y0=0,t0=0,down=false;
+  document.addEventListener('touchstart',e=>{ if(e.touches.length!==1) return; down=true; x0=e.touches[0].clientX; y0=e.touches[0].clientY; t0=Date.now(); }, {passive:true});
+  document.addEventListener('touchend',e=>{
+    if(!down) return; down=false;
+    const t=e.changedTouches[0]; const dx=t.clientX-x0, dy=t.clientY-y0;
+    if(Date.now()-t0>600) return;
+    const adx=Math.abs(dx), ady=Math.abs(dy);
+    if(adx>42 && adx>ady*1.2){ try{ if(typeof pageSwipeBack==='function') pageSwipeBack(dx); }catch(err){} }
+  }, {passive:true});
+})();
+</script>
+
 </body>
 </html>

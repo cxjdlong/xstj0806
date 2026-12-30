@@ -63,7 +63,11 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   background:linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,0));z-index:2}
 .player .pbar .bk{background:rgba(255,255,255,.18);color:#fff;box-shadow:none}
 .player .pbar .tt{font-size:13px;font-weight:700;min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.player .hint{position:absolute;left:50%;bottom:66px;transform:translateX(-50%);color:#fff;font-size:11px;
+.player .peps{display:flex;gap:6px;overflow-x:auto;padding:8px 10px 12px;background:#0d1016;scrollbar-width:none;flex:none}
+.player .peps::-webkit-scrollbar{display:none}
+.player .pep{flex:none;border:0;border-radius:9px;padding:7px 11px;font-size:12px;font-weight:600;color:#cfd6e2;background:rgba(255,255,255,.12);cursor:pointer;font-family:inherit;white-space:nowrap}
+.player .pep.on{background:#4f9bff;color:#fff;font-weight:700}
+.player .hint{position:absolute;left:50%;bottom:72px;transform:translateX(-50%);color:#fff;font-size:11px;
   background:rgba(0,0,0,.45);border-radius:999px;padding:5px 12px;opacity:0;transition:.2s;z-index:3;pointer-events:none}
 .player .hint.on{opacity:1}
 .toast{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);background:rgba(28,36,51,.86);color:#fff;
@@ -120,6 +124,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       <button class="bk" id="btnNext" aria-label="下一集">›</button>
     </div>
     <video id="video" playsinline controls preload="metadata"></video>
+    <div class="peps" id="peps"></div>
     <div class="hint" id="hint"></div>
   </div>
 
@@ -189,8 +194,44 @@ $('#listScroll').addEventListener('scroll', e=>{
   if(el.scrollTop + el.clientHeight > el.scrollHeight - 200 && hasMore && !loading){ page++; loadList(); }
 });
 $('#dgrid').addEventListener('click', e=>{
-  const el = e.target.closest('.dc'); if(el) openDetail(el.dataset.id);
+  const el = e.target.closest('.dc'); if(el) startDrama(el.dataset.id);
 });
+
+/* ---------- 点击直接播放：有播放记录接着上次，没有就第一集 ---------- */
+const REC_KEY = 'hh-drama-last';
+function getRec(){ try{ return JSON.parse(localStorage.getItem(REC_KEY) || 'null'); }catch(e){ return null; } }
+function saveRec(ep, t){
+  try{
+    if(!detail) return;
+    localStorage.setItem(REC_KEY, JSON.stringify({ id: String(detail.id), ep: ep, t: Math.max(0, Math.round(t||0)), title: detail.title||'', updated: Date.now() }));
+  }catch(e){}
+}
+async function startDrama(id){
+  $('#viewList').hidden = true; $('#viewDetail').hidden = true; $('#topHome').style.display = 'none';
+  try{
+    const d = await getJ(`${API}/detail?id=${encodeURIComponent(id)}`);
+    detail = d;
+    /* 详情信息（选集条/封面等由播放器用到） */
+    $('#dTitle').textContent = d.title || '';
+    $('#dCover').innerHTML = d.cover ? `<img src="${esc(d.cover)}" onerror="this.remove()">` : '';
+    $('#dMeta').textContent = [d.remarks, (d.tags||[]).slice(0,2).join(' / ')].filter(Boolean).join(' · ');
+    $('#dTags').innerHTML = (d.tags||[]).slice(0,6).map(t=>`<i>${esc(t)}</i>`).join('');
+    $('#dDesc').textContent = d.desc || '';
+    const eps = d.episodes || [];
+    $('#dEps').textContent = `选集 · 共 ${eps.length} 集`;
+    $('#eps').innerHTML = eps.map((ep,i)=>`<button class="ep" data-i="${i}">${esc(ep.name||('第'+(i+1)+'集'))}</button>`).join('');
+
+    const rec = getRec();
+    let i = 0, seek = 0;
+    if(rec && String(rec.id) === String(id) && typeof rec.ep === 'number' && rec.ep >= 0 && rec.ep < eps.length){
+      i = rec.ep; seek = Number(rec.t) || 0;
+    }
+    await playEpisode(i, null, seek);
+  }catch(e){
+    toast('加载失败：'+e.message);
+    $('#viewList').hidden = false; $('#topHome').style.display = 'flex';
+  }
+}
 /* 搜索 */
 let st=null;
 $('#kw').addEventListener('input', e=>{
@@ -224,12 +265,22 @@ $('#eps').addEventListener('click', e=>{
 });
 
 /* ---------- 播放 ---------- */
-async function playEpisode(i, dir){
+function renderPeps(){
+  const eps = (detail && detail.episodes) || [];
+  const box=$('#peps'); if(!box) return;
+  box.innerHTML = eps.map((ep,i)=>`<button class="pep${i===epIdx?' on':''}" data-i="${i}">${esc(ep.name||('第'+(i+1)+'集'))}</button>`).join('');
+  setTimeout(()=>{ const on=$('#peps .pep.on'); if(on) try{ on.scrollIntoView({inline:'center',block:'nearest'}); }catch(e){} }, 30);
+}
+$('#peps').addEventListener('click', e=>{ const b=e.target.closest('.pep'); if(b) playEpisode(Number(b.dataset.i)); });
+
+async function playEpisode(i, dir, seekTo){
   if(!detail) return;
   const eps = detail.episodes || [];
   if(i<0 || i>=eps.length){ toast('没有更多了'); return; }
   epIdx = i;
   [...$('#eps').children].forEach((b,k)=>b.classList.toggle('on', k===i));
+  renderPeps();
+  saveRec(i, 0);
   const ep = eps[i];
   $('#player').hidden = false;
   if (window.parent !== window) window.parent.postMessage({ type: 'hh-stop' }, '*');
@@ -244,17 +295,30 @@ async function playEpisode(i, dir){
     if(compat && compat.url) url = compat.url;
     if(!url) throw new Error('无播放地址');
     $('#video').src = API + url.replace(/^\/api/, '');
+    if(seekTo && seekTo > 3){
+      const v=$('#video');
+      const onMeta=()=>{ try{ v.currentTime = seekTo; }catch(e){} v.removeEventListener('loadedmetadata', onMeta); };
+      v.addEventListener('loadedmetadata', onMeta);
+    }
     $('#video').play().catch(()=>{});
   }catch(e){ toast('播放失败：'+e.message); }
 }
 function closePlayer(){
+  const v=$('#video');
+  try{ if(v.currentTime>2) saveRec(epIdx, v.currentTime); }catch(e){}
   playToken++;
   $('#player').hidden = true;
-  try{ $('#video').pause(); $('#video').removeAttribute('src'); $('#video').load(); }catch(e){}
+  try{ v.pause(); v.removeAttribute('src'); v.load(); }catch(e){}
+  if($('#viewDetail').hidden){ $('#viewList').hidden = false; $('#topHome').style.display = 'flex'; }
 }
 $('#btnClose').onclick = closePlayer;
 $('#btnNext').onclick = ()=>playEpisode(epIdx+1);
 $('#video').addEventListener('ended', ()=>playEpisode(epIdx+1));
+let _recT=0;
+$('#video').addEventListener('timeupdate', ()=>{
+  const v=$('#video'); const now=Date.now();
+  if(now-_recT > 3000){ _recT=now; if(v.currentTime>2) saveRec(epIdx, v.currentTime); }
+});
 
 /* ---------- 手势：上下=切集；左右=返回（播放器→短剧详情→短剧列表→首页） ---------- */
 (function(){
@@ -269,11 +333,9 @@ $('#video').addEventListener('ended', ()=>playEpisode(epIdx+1));
     const t=e.changedTouches[0]; const dx=t.clientX-x0, dy=t.clientY-y0;
     if(Date.now()-t0>600) return;
     const adx=Math.abs(dx), ady=Math.abs(dy);
-    if(adx>th && adx>ady*1.2){       /* 左右滑：返回上一层 */
-      const playing = !$('#player').hidden;
-      if(playing){ closePlayer(); return; }
+    if(adx>th && adx>ady*1.2){       /* 左右滑：返回上一层；短剧根目录不动作（不回首页） */
+      if(!$('#player').hidden){ closePlayer(); return; }
       if(!$('#viewDetail').hidden){ closeDetail(); return; }
-      location.href = 'index.html';   /* 短剧首页 → 回软件首页 */
       return;
     }
     if(ady>th && ady>adx*1.2 && !$('#player').hidden){
@@ -288,5 +350,33 @@ $('#btnRefresh').onclick = ()=>{ page=1; items=[]; $('#dgrid').innerHTML=''; loa
 renderChips();
 loadList();
 </script>
+
+<script>
+/* 跟随首页主题（hh-bg）：背景色 + 全站卡片统一染色 */
+(function(){
+  function hex2rgb(h){ h=(h||'#ffffff').replace('#',''); if(h.length===3) h=h.split('').map(c=>c+c).join(''); return [parseInt(h.slice(0,2),16)||255,parseInt(h.slice(2,4),16)||255,parseInt(h.slice(4,6),16)||255]; }
+  function styleEl(){ let s=document.getElementById('hhtheme'); if(!s){ s=document.createElement('style'); s.id='hhtheme'; document.head.appendChild(s); } return s; }
+  function applyTheme(){
+    let b=null; try{ b=JSON.parse(localStorage.getItem('hh-bg')||'null'); }catch(e){}
+    const st=styleEl();
+    if(!b){ st.textContent=''; return; }
+    if(b.type==='color'){
+      const c=b.v||'#ffffff'; const a=hex2rgb(c); const k=.65;
+      const tint='rgb('+Math.round(a[0]*(1-k)+255*k)+','+Math.round(a[1]*(1-k)+255*k)+','+Math.round(a[2]*(1-k)+255*k)+')';
+      st.textContent=':root{--card:'+tint+'!important}'
+        +'.phone{background:'+c+'!important}'
+        +'.card,.memo,.srow,.sheet,.sheet .sh-b{background:var(--card)!important}'
+        +'.srow.playing{background:#f5f9ff!important}';
+    } else if(b.type==='image'){
+      st.textContent='.phone{background:#fff url("'+b.v+'") center/cover no-repeat!important}'
+        +'.card,.memo,.srow,.sheet{background:rgba(255,255,255,.84)!important}';
+    }
+  }
+  applyTheme();
+  window.addEventListener('storage', e=>{ if(e.key==='hh-bg') applyTheme(); });
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) applyTheme(); });
+})();
+</script>
+
 </body>
 </html>
