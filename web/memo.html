@@ -358,6 +358,18 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) checkDue
 /* 启动 */
 render(); syncAlarms(); alog('boot',{}); setTimeout(checkDue, 1500);
 
+/* App 版本检查：原生桥在但没有 alarmDiag → 装的是旧包(<2.0)，闹钟兜底与诊断没生效 */
+(function(){ try{
+  const N=window.HomeHubNative;
+  if(N && typeof N.setAlarms==='function' && typeof N.alarmDiag!=='function'){
+    const d=document.createElement('div');
+    d.style.cssText='margin:10px 12px;padding:10px 12px;border-radius:12px;background:#fff3cd;color:#8a6d3b;font-size:13px;line-height:1.6';
+    d.innerHTML='⚠️ 当前 App 是旧版（&lt; 2.0），闹钟兜底与诊断未生效。请装最新包：<b>homehub-nonas.apk</b>';
+    const top=document.querySelector('.topbar');
+    if(top && top.parentNode) top.parentNode.insertBefore(d, top.nextSibling);
+  }
+}catch(e){} })();
+
 /* 左右滑动返回：关弹层 */
 function pageSwipeBack(){
   if(document.getElementById('sheet').classList.contains('show')) closeSheet();
