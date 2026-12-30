@@ -106,7 +106,13 @@ public class MainActivity extends Activity {
             }
         });
 
+        try { web.getSettings().setGeolocationEnabled(true); } catch (Exception e) { }
         web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onGeolocationPermissionsShowPrompt(String origin, android.webkit.GeolocationPermissions.Callback cb) {
+                cb.invoke(origin, true, false);
+            }
+
             @Override
             public boolean onShowFileChooser(WebView wv, ValueCallback<Uri[]> callback,
                                              FileChooserParams params) {
@@ -345,6 +351,13 @@ public class MainActivity extends Activity {
         f.addAction("hh.prev"); f.addAction("hh.next"); f.addAction("hh.toggle");
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(mediaBtnReceiver, f, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(mediaBtnReceiver, f);
+        // 定位权限（天气用）
+        try {
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
+                    && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 9007);
+            }
+        } catch (Exception e) { }
         // 通知权限（Android 13+）
         if (Build.VERSION.SDK_INT >= 33) {
             if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {

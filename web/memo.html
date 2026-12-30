@@ -285,17 +285,43 @@ function pageSwipeBack(){
 </script>
 
 <script>
-/* 左右滑动返回：退到当前板块的上一层/默认，不跳回首页 */
+/* 左右滑动返回：拖动时提示「松手返回」，拖回可取消；阈值 90px 避免误触 */
 (function(){
-  let x0=0,y0=0,t0=0,down=false;
+  const TH=90;
+  let x0=0,y0=0,t0=0,down=false,hint=null;
+  function showHint(){
+    if(hint) return;
+    hint=document.createElement('div');
+    hint.className='swhint'; hint.textContent='← 松手返回上一页（拖回可取消）';
+    document.body.appendChild(hint);
+    requestAnimationFrame(()=>{ if(hint) hint.classList.add('on'); });
+  }
+  function hideHint(){
+    if(!hint) return;
+    const h=hint; hint=null; h.classList.remove('on');
+    setTimeout(()=>{ try{ h.remove(); }catch(e){} }, 180);
+  }
+  if(!document.getElementById('swhint-css')){
+    const s=document.createElement('style'); s.id='swhint-css';
+    s.textContent='.swhint{position:fixed;left:50%;bottom:100px;transform:translate(-50%,8px);background:rgba(28,36,51,.88);color:#fff;'+
+      'font-size:12px;padding:8px 14px;border-radius:999px;opacity:0;transition:.16s;z-index:999;pointer-events:none;white-space:nowrap}'+
+      '.swhint.on{opacity:1;transform:translate(-50%,0)}';
+    document.head.appendChild(s);
+  }
   document.addEventListener('touchstart',e=>{ if(e.touches.length!==1) return; down=true; x0=e.touches[0].clientX; y0=e.touches[0].clientY; t0=Date.now(); }, {passive:true});
+  document.addEventListener('touchmove',e=>{
+    if(!down) return;
+    const dx=e.touches[0].clientX-x0, dy=e.touches[0].clientY-y0;
+    if(dx>TH && dx>Math.abs(dy)*1.2) showHint(); else hideHint();
+  }, {passive:true});
   document.addEventListener('touchend',e=>{
     if(!down) return; down=false;
     const t=e.changedTouches[0]; const dx=t.clientX-x0, dy=t.clientY-y0;
-    if(Date.now()-t0>600) return;
-    const adx=Math.abs(dx), ady=Math.abs(dy);
-    if(adx>42 && adx>ady*1.2){ try{ if(typeof pageSwipeBack==='function') pageSwipeBack(dx); }catch(err){} }
+    const ok = dx>TH && dx>Math.abs(dy)*1.2 && Date.now()-t0<800;
+    hideHint();
+    if(ok){ try{ if(typeof pageSwipeBack==='function') pageSwipeBack(dx); }catch(err){} }
   }, {passive:true});
+  document.addEventListener('touchcancel',()=>{ down=false; hideHint(); }, {passive:true});
 })();
 </script>
 

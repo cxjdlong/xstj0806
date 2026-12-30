@@ -7,7 +7,7 @@ import { searchWy, getCharts, getChart, getLyric, CHART_SOURCES } from './music.
 import { getLx } from './lx.mjs'
 import { getNas } from './nas.mjs'
 import { getWeather } from './weather.mjs'
-import { nasImport, nasPlaylist, nasTasks, nasLibrary, nasLibraryDelete, nasLibraryDups, nasLibraryDedup } from './music-nas.mjs'
+import { nasImport, nasPlaylist, nasTasks, nasLibrary, nasLibraryDelete, nasLibraryDups, nasLibraryDedup, nasLogin } from './music-nas.mjs'
 
 const DRAMA_BASE = process.env.DRAMA_BASE || 'http://192.168.10.10:19131'
 
@@ -133,22 +133,29 @@ async function handleApi(req, res, url) {
       const out = await nasPlaylist(j.username, j.name || '我的收藏', j.items || [])
       return sendJson(res, 200, out)
     }
+    if (p === '/api/music/nas/login' && req.method === 'POST') {
+      let j = {}
+      try { j = JSON.parse((await readBody(req)) || '{}') } catch (e) { return sendJson(res, 400, { ok: false, error: '参数错误' }) }
+      return sendJson(res, 200, await nasLogin(j.name));
+    }
     if (p === '/api/music/nas/library') {
       const q = url.searchParams
-      const out = await nasLibrary(Number(q.get('page')) || 1, Number(q.get('size')) || 30, q.get('q') || '')
+      const out = await nasLibrary(Number(q.get('page')) || 1, Number(q.get('size')) || 30, q.get('q') || '', q.get('username') || '')
       return sendJson(res, 200, out)
     }
     if (p === '/api/music/nas/library/delete' && req.method === 'POST') {
       let j = {}
       try { j = JSON.parse((await readBody(req)) || '{}') } catch (e) { return sendJson(res, 400, { ok: false, error: '参数错误' }) }
-      const out = await nasLibraryDelete(j.key, !!j.confirm)
+      const out = await nasLibraryDelete(j.key, !!j.confirm, j.username || '')
       return sendJson(res, 200, out)
     }
     if (p === '/api/music/nas/library/dups') {
-      return sendJson(res, 200, await nasLibraryDups())
+      return sendJson(res, 200, await nasLibraryDups(url.searchParams.get('username') || ''))
     }
     if (p === '/api/music/nas/library/dedup' && req.method === 'POST') {
-      return sendJson(res, 200, await nasLibraryDedup())
+      let j = {}
+      try { j = JSON.parse((await readBody(req)) || '{}') } catch (e) {}
+      return sendJson(res, 200, await nasLibraryDedup(j.username || ''))
     }
     if (p === '/api/music/nas/tasks') {
       const out = await nasTasks(url.searchParams.get('username') || '')
@@ -179,7 +186,8 @@ async function handleApi(req, res, url) {
     }
 
     if (p === '/api/weather') {
-      return sendJson(res, 200, await getWeather())
+      const q = url.searchParams
+      return sendJson(res, 200, await getWeather({ lat: q.get('lat'), lon: q.get('lon'), city: q.get('city') || '' }))
     }
 
     if (p === '/api/nas') {

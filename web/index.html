@@ -289,9 +289,18 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   </div>
 
   <div class="theme-panel" id="panel">
-    <div class="tp-h">主题颜色 · 在圆盘上点选</div>
+    <div class="tp-h">主题颜色</div>
+    <div class="swatches" id="swatches">
+      <button class="sw on" data-color="#ffffff"><i style="background:#ffffff"></i><span>白</span></button>
+      <button class="sw" data-color="#f2f5fa"><i style="background:#f2f5fa"></i><span>浅蓝</span></button>
+      <button class="sw" data-color="#f1f2f4"><i style="background:#f1f2f4"></i><span>浅灰</span></button>
+      <button class="sw" data-color="#f6f1e8"><i style="background:#f6f1e8"></i><span>米白</span></button>
+      <button class="sw" data-color="#edf4ee"><i style="background:#edf4ee"></i><span>淡绿</span></button>
+      <button class="sw" data-color="#fbf1e7"><i style="background:#fbf1e7"></i><span>暖橙</span></button>
+      <button class="sw" data-color="#f4eef7"><i style="background:#f4eef7"></i><span>浅紫</span></button>
+    </div>
+    <div class="tp-h" style="margin-top:12px">自定义 · 在圆盘上点选</div>
     <div class="wheel-wrap"><canvas id="wheel" width="186" height="186"></canvas></div>
-    <label class="tp-upload">自定义背景图<input type="file" id="bgFile" accept="image/*" hidden></label>
   </div>
 
   <div class="tip" id="tip">按住卡片名称上下拖动排序 · 底部控制点调高度</div>
@@ -511,14 +520,18 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     bg.style.backgroundImage='';
     bg.style.backgroundColor=color;
     document.documentElement.style.setProperty('--card', cardTint(color));
+    document.querySelectorAll('#swatches .sw').forEach(b=>{
+      const c=(b.dataset.color||'').toLowerCase();
+      b.classList.toggle('on', c === String(color||'').toLowerCase());
+    });
     if(persist!==false) localStorage.setItem('hh-bg',JSON.stringify({type:'color',v:color}));
   }
   let savedBg=null;
   try{ savedBg=JSON.parse(localStorage.getItem('hh-bg')||'null'); }catch(e){}
-  setColor((savedBg&&savedBg.type==='color')?savedBg.v:'#ffffff', false);
-  if(savedBg&&savedBg.type==='image'){
-    bg.style.backgroundImage='linear-gradient(rgba(255,255,255,.58),rgba(255,255,255,.7)),url("'+(savedBg.v||'')+'")';
-  }
+  setColor((savedBg&&savedBg.type==='color'&&savedBg.v)?savedBg.v:'#ffffff', false);
+  document.querySelectorAll('#swatches .sw').forEach(b=>{
+    b.addEventListener('click',()=>setColor(b.dataset.color||'#ffffff'));
+  });
 
   let pickingWheel=false;
   function pickWheel(e){
@@ -535,19 +548,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   const endPick=()=>{ pickingWheel=false; };
   wheel.addEventListener('pointerup',endPick); wheel.addEventListener('pointercancel',endPick);
 
-  document.getElementById('bgFile').addEventListener('change',e=>{
-    const f=e.target.files[0]; if(!f) return;
-    const r=new FileReader();
-    r.onload=()=>{
-      bg.style.backgroundColor='#fff';
-      bg.style.backgroundImage='linear-gradient(rgba(255,255,255,.58),rgba(255,255,255,.7)),url("'+r.result+'")';
-      document.documentElement.style.setProperty('--card','#ffffff');
-      panel.classList.remove('open');
-      document.getElementById('panelBtn').classList.remove('on');
-      try{ localStorage.setItem('hh-bg',JSON.stringify({type:'image',v:r.result})); }catch(err){}
-    };
-    r.readAsDataURL(f);
-  });
+
 
   document.getElementById('panelBtn').addEventListener('click',e=>{
     e.stopPropagation();
@@ -679,13 +680,65 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     setTimeout(()=>{ document.addEventListener('pointerdown',function h(ev){ if(ev.target===inp) return; document.removeEventListener('pointerdown',h); finish(); }); }, 50);
   });
 
-  /* ---------- 天气（最近 3 天） ---------- */
-  fetch('/api/weather').then(r=>r.json()).then(w=>{
-    if(!w||!w.ok) return;
-    document.getElementById('wxNow').textContent='· '+w.city+' '+w.text+' '+w.temp+'°C';
-    const nm=['今天','明天','后天'];
-    document.getElementById('wxDays').textContent=(w.days||[]).map((x,i)=>nm[i]+' '+x.text+' '+x.min+'~'+x.max+'°').join('  |  ');
-  }).catch(()=>{});
+  /* ---------- 天气（定位可改城市；最近 3 天） ---------- */
+  const GEO_KEY='hh-geo';
+  function getGeo(){ try{ return JSON.parse(localStorage.getItem(GEO_KEY)||'null'); }catch(e){ return null; } }
+  function setGeo(g){ try{ localStorage.setItem(GEO_KEY, JSON.stringify(g)); }catch(e){} }
+  async function loadWeather(){
+    const g=getGeo();
+    let qs='';
+    if(g && g.lat) qs='?lat='+g.lat+'&lon='+g.lon+(g.city?'&city='+encodeURIComponent(g.city):'');
+    else if(g && g.city) qs='?city='+encodeURIComponent(g.city);
+    try{
+      const w=await fetch('/api/weather'+qs).then(r=>r.json());
+      if(!w||!w.ok){ if(g&&g.city) document.getElementById('wxNow').textContent='· '+g.city+'（'+((w&&w.error)||'天气获取失败')+'）'; return; }
+      document.getElementById('wxNow').textContent='· '+w.city+' '+w.text+' '+w.temp+'°C';
+      const nm=['今天','明天','后天'];
+      document.getElementById('wxDays').textContent=(w.days||[]).map((x,i)=>nm[i]+' '+x.text+' '+x.min+'~'+x.max+'°').join('  |  ');
+      if(w.city && g && g.lat && !g.city){ g.city=w.city; setGeo(g); }
+    }catch(e){}
+  }
+  function editCity(){
+    if(document.querySelector('#cityModal')) return;
+    const cur=(getGeo()||{}).city||'';
+    const box=document.createElement('div');
+    box.id='cityModal';
+    box.style.cssText='position:absolute;inset:0;z-index:90;background:rgba(20,30,50,.35);display:flex;align-items:center;justify-content:center;padding:20px';
+    box.innerHTML='<div style="background:#fff;border-radius:18px;padding:16px;width:100%;max-width:300px;box-shadow:0 18px 40px rgba(24,40,80,.25)">'
+      +'<div style="font-size:13.5px;font-weight:700;margin-bottom:10px">修改天气城市</div>'
+      +'<input id="cityInput" placeholder="输入城市，如：成都" style="width:100%;border:0;outline:0;background:#f4f7fb;border-radius:11px;padding:10px 12px;font-size:14px;font-family:inherit">'
+      +'<div style="font-size:10.5px;color:#9aa6b8;margin-top:8px;line-height:1.6">不填则用手机定位；点「用定位」重新获取当前位置</div>'
+      +'<div style="display:flex;gap:8px;margin-top:12px">'
+      +'<button id="cityGeo" style="flex:1;border:0;border-radius:12px;padding:10px;background:#eef3ff;font-size:12.5px;font-weight:700;color:#2563eb">用定位</button>'
+      +'<button id="cityOk" style="flex:1;border:0;border-radius:12px;padding:10px;background:#2563eb;color:#fff;font-size:12.5px;font-weight:700">确定</button>'
+      +'</div></div>';
+    document.querySelector('.phone').appendChild(box);
+    const inp=box.querySelector('#cityInput');
+    inp.value=cur; inp.focus(); try{ inp.select(); }catch(e){}
+    box.querySelector('#cityOk').onclick=()=>{
+      const v=inp.value.trim();
+      if(!v){ box.remove(); return; }
+      setGeo({city:v}); box.remove();
+      document.getElementById('wxNow').textContent='· 更新中…';
+      loadWeather();
+    };
+    box.querySelector('#cityGeo').onclick=()=>{ box.remove(); askGeo(true); };
+    box.addEventListener('click',e=>{ if(e.target===box) box.remove(); });
+    inp.addEventListener('keydown',e=>{ if(e.key==='Enter') box.querySelector('#cityOk').click(); });
+  }
+  function askGeo(force){
+    if(!navigator.geolocation){ if(force) alert('设备不支持定位'); loadWeather(); return; }
+    navigator.geolocation.getCurrentPosition(p=>{
+      const lat=Math.round(p.coords.latitude*100)/100, lon=Math.round(p.coords.longitude*100)/100;
+      setGeo({lat, lon, city:''}); loadWeather();
+    }, err=>{
+      loadWeather();
+      if(force) alert('定位失败：'+(err&&err.message||'请检查位置权限')+'，也可以手动输入城市');
+    }, {enableHighAccuracy:false, timeout:9000, maximumAge:300000});
+  }
+  document.getElementById('wxNow').addEventListener('click',e=>{ e.stopPropagation(); editCity(); });
+  loadWeather();
+  setTimeout(()=>{ const g=getGeo(); if(!g || (!g.lat && !g.city)) askGeo(false); else if(g.lat && !g.city) askGeo(false); }, 1500);
 
   /* ---------- 备忘录（首页卡片 = 最近备忘，条数自适应可滚动） ---------- */
   function escHtml(s){ return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
