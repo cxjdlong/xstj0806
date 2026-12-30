@@ -25,6 +25,7 @@ const MIME = {
   '.jpg': 'image/jpeg',
   '.ico': 'image/x-icon',
   '.webmanifest': 'application/manifest+json',
+  '.apk': 'application/vnd.android.package-archive',
 }
 
 const cache = new Map()
@@ -57,6 +58,23 @@ function readBody(req) {
 }
 
 const ALARM_LOG = []
+const ALARM_LOG_FILE = '/app/alarmlog/alarm-log.jsonl'
+function alarmLogAppend(rec) {
+  try {
+    fs.mkdirSync('/app/alarmlog', { recursive: true })
+    fs.appendFileSync(ALARM_LOG_FILE, JSON.stringify(rec) + '\n')
+  } catch (e) { }
+}
+function alarmLogLoad() {
+  try {
+    if (!fs.existsSync(ALARM_LOG_FILE)) return
+    const lines = fs.readFileSync(ALARM_LOG_FILE, 'utf-8').trim().split('\n').filter(Boolean)
+    for (const l of lines.slice(-300)) {
+      try { ALARM_LOG.push(JSON.parse(l)) } catch (e) { }
+    }
+  } catch (e) { }
+}
+alarmLogLoad()
 
 async function handleApi(req, res, url) {
   const p = url.pathname
@@ -72,6 +90,7 @@ async function handleApi(req, res, url) {
         const rec = { t: Date.now(), ua: String(req.headers['user-agent'] || '').slice(0, 120), ...j }
         ALARM_LOG.push(rec)
         if (ALARM_LOG.length > 300) ALARM_LOG.splice(0, ALARM_LOG.length - 300)
+        alarmLogAppend(rec)
         console.log('[alarm-log]', JSON.stringify(rec))
         return sendJson(res, 200, { ok: true })
       }
@@ -229,19 +248,31 @@ function serveStatic(res, pathname) {
       return res.end('not found')
     }
     const ext = path.extname(full).toLowerCase()
-    res.writeHead(200, {
+    const headers = {
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Content-Length': buf.length,
       'Cache-Control': ext === '.html' ? 'no-store, no-cache, must-revalidate' : 'public, max-age=300',
       'Pragma': 'no-cache',
       'Expires': '0',
-    })
+    }
+    /* apk: 直接当附件下载（点链接就存文件，不在浏览器里打开） */
+    if (ext === '.apk') {
+      headers['Content-Disposition'] = 'attachment; filename="' + path.basename(full) + '"'
+      headers['Content-Type'] = 'application/vnd.android.package-archive'
+      headers['Cache-Control'] = 'no-store'
+    }
+    res.writeHead(200, headers)
     res.end(buf)
   })
 }
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost')
+  /* 一键下载短链：/dl → 最新 APK（attachment，点开即下） */
+  if (url.pathname === '/dl' || url.pathname === '/download') {
+    res.writeHead(302, { 'Location': '/homehub-nonas.apk', 'Cache-Control': 'no-store' })
+    return res.end()
+  }
   if (url.pathname.startsWith('/api/')) {
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
