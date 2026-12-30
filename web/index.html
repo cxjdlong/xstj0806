@@ -37,6 +37,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .card{background:var(--card);border-radius:20px;box-shadow:var(--shadow);padding:14px;overflow:hidden;
   display:flex;flex-direction:column;min-width:0;transition:box-shadow .18s;position:relative}
 .card.full{grid-column:1 / 3}
+#hero{height:auto!important;min-height:126px}
 .chead{display:flex;align-items:center;gap:8px;margin-bottom:10px;touch-action:none;cursor:grab;flex:none}
 .drag-handle{touch-action:none;cursor:grab}
 .chead,.drag-handle{user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
@@ -345,8 +346,8 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   }catch(e){}
 
   cards.forEach(c=>{
-    c.style.height=hs[c.id]+'px';
-    c.insertAdjacentHTML('beforeend','<span class="h s"></span><span class="h sw"></span><span class="h se"></span>');
+    if(c.id!=='hero') c.style.height=hs[c.id]+'px';   /* 问候卡高度随内容自适应（天气行会折行） */
+    if(c.id!=='hero') c.insertAdjacentHTML('beforeend','<span class="h s"></span><span class="h sw"></span><span class="h se"></span>');
     if(c.id!=='hero'){
       const head=c.querySelector('.chead');
       if(head){
@@ -713,6 +714,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       if(!w||!w.ok){ if(g&&g.city) document.getElementById('wxNow').textContent='· '+g.city+'（'+((w&&w.error)||'天气获取失败')+'）'; return; }
       document.getElementById('wxNow').textContent='· '+wxEmoji(w.code)+' '+w.city+' '+w.text+' '+w.temp+'°C';
       const face=document.getElementById('wxFace'); if(face) face.textContent=wxEmoji(w.code);
+      if(typeof layout==='function') try{ layout(); }catch(e){}
       const nm=['今天','明天','后天'];
       document.getElementById('wxDays').textContent=(w.days||[]).map((x,i)=>nm[i]+' '+wxEmoji(x.code)+' '+x.text+' '+x.min+'~'+x.max+'°').join('  |  ');
       if(w.city && g && g.lat && !g.city){ g.city=w.city; setGeo(g); }
