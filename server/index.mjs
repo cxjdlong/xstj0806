@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url'
 import { searchWy, getCharts, getChart, getLyric, CHART_SOURCES } from './music.mjs'
 import { getLx } from './lx.mjs'
 import { getNas } from './nas.mjs'
+import { getWeather } from './weather.mjs'
 import { nasImport, nasPlaylist, nasTasks, nasLibrary, nasLibraryDelete, nasLibraryDups, nasLibraryDedup } from './music-nas.mjs'
 
 const DRAMA_BASE = process.env.DRAMA_BASE || 'http://192.168.10.10:19131'
@@ -175,6 +176,10 @@ async function handleApi(req, res, url) {
       res.writeHead(r.status, h)
       if (r.body) Readable.fromWeb(r.body).pipe(res); else res.end()
       return
+    }
+
+    if (p === '/api/weather') {
+      return sendJson(res, 200, await getWeather())
     }
 
     if (p === '/api/nas') {

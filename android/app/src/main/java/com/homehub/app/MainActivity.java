@@ -49,7 +49,7 @@ public class MainActivity extends Activity {
 
     private static final String PREFS = "homehub_prefs";
     private static final String KEY_SERVER = "server";
-    private static final String DEFAULT_SERVER = "http://192.168.10.10:19020";
+    private static final String DEFAULT_SERVER = "https://music.dx66.top:8888";
     private static final int FILECHOOSER_RESULTCODE = 1;
     private static final int REQ_WRITE = 2;
     private static final int REQ_NOTIF = 3;
@@ -94,6 +94,11 @@ public class MainActivity extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
 
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onReceivedSslError(WebView view, android.webkit.SslErrorHandler handler, android.net.http.SslError error) {
+                try { handler.proceed(); } catch (Exception e) { handler.cancel(); }
+            }
+
             @Override
             public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
                 Toast.makeText(MainActivity.this, "加载失败：" + description, Toast.LENGTH_SHORT).show();
@@ -215,13 +220,15 @@ public class MainActivity extends Activity {
                             i.putExtra("body", o.optString("body", ""));
                             i.putExtra("id", id.hashCode());
                             PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, id.hashCode(), i, flags);
-                            boolean exact = true;
-                            if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) exact = false;
                             try {
-                                if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
-                                else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+                                /* setAlarmClock = 系统闹钟级别的提醒：不进入 Doze 延迟，到点必响 */
+                                PendingIntent show = PendingIntent.getActivity(MainActivity.this, id.hashCode() + 7,
+                                        new Intent(MainActivity.this, MainActivity.class)
+                                                .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), flags);
+                                am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, show), pi);
                             } catch (Exception e) {
-                                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+                                try { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi); }
+                                catch (Exception e2) { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi); }
                             }
                             ids.append(id).append(",");
                         }
@@ -261,11 +268,8 @@ public class MainActivity extends Activity {
 
         SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
         String saved = sp.getString(KEY_SERVER, null);
-        if (saved == null) {
-            showServerDialog();
-        } else {
-            web.loadUrl(saved);
-        }
+        if (saved == null) saved = DEFAULT_SERVER;
+        web.loadUrl(saved);
 
         // 首次启动提示授予「所有文件访问」：用于记账备份保存到手机根目录 homehub记账/
         if (saved != null && !hasStoragePermission() && sp.getString("askedStorage", null) == null) {

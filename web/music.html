@@ -225,7 +225,6 @@ let recent=store.get('hh-recent',[]);
 let playList=[];
 let favCharts=store.get('hh-fav-charts',[])||[];
 let likedMode=false;
-let fUser=store.get('hh-fnos-user','')||'';        /* 飞牛音乐账号（和 NAS 歌曲下载一样，只填账号名） */
 let fAuto=store.get('hh-fnos-autodl','1')!=='0';   /* 收藏时同时下载到飞牛音乐 */
 
 if(inShell) window.addEventListener('message', e=>{
@@ -341,10 +340,7 @@ function toggleLike(song){
   if(i>=0){ liked.splice(i,1); toast('已取消喜欢'); }
   else {
     liked.unshift(song); toast('已加入我的收藏');
-    if(fAuto){
-      if(fUser) nasImportSongs([song]);
-      else toast('已收藏（未设置飞牛账号，未下载到飞牛音乐）');
-    }
+    if(fAuto) nasImportSongs([song]);
   }
   store.set('hh-liked',liked); renderSongs();
 }
@@ -468,13 +464,12 @@ $('mask').onclick=closeSheet; $('shClose').onclick=closeSheet;
 function openSet(){
   $('shTitle').textContent='音乐设置';
   $('shBody').innerHTML=`
-    <div class="frow"><label>飞牛账号</label><input id="setUser" placeholder="飞牛音乐账号（如 cxjdlong）" value="${esc(fUser)}"></div>
     <div class="swrow"><span>收藏歌曲时同时下载到飞牛音乐</span><label class="switch"><input type="checkbox" id="setAuto" ${fAuto?'checked':''}><i></i></label></div>
-    <div class="tip">和 NAS 歌曲下载一样：只填飞牛音乐账号名，无需密码。收藏时会把该歌下载进 NAS 音乐曲库（飞牛音乐自动入库）；没成功的歌会在每次打开 App 时自动后台重试。</div>
+    <div class="tip">打开后：点爱心收藏这首歌时，会同时在后台把它下载进 NAS 曲库（飞牛音乐自动入库）；没成功的歌会在下次打开 App 时自动补下载。</div>
     <button class="save-btn" id="saveSet">保存</button>`;
   $('saveSet').onclick=()=>{
-    fUser=$('setUser').value.trim(); fAuto=$('setAuto').checked;
-    store.set('hh-fnos-user',fUser); store.set('hh-fnos-autodl', fAuto?'1':'0');
+    fAuto=$('setAuto').checked;
+    store.set('hh-fnos-autodl', fAuto?'1':'0');
     closeSheet(); toast('设置已保存');
   };
   openSheet();
@@ -500,10 +495,10 @@ function pendingList(){ return store.get(PENDING_KEY,[])||[]; }
 function setPending(a){ store.set(PENDING_KEY,a); }
 
 async function nasImportSongs(songs, silent){
-  if(!fUser || !songs || !songs.length) return;
+  if(!songs || !songs.length) return;
   const items=songs.map(s=>({name:s.name||'',singer:s.singer||'',seconds:s.seconds||0}));
   try{
-    const r=await fetch('/api/music/nas/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:fUser,items})}).then(r=>r.json());
+    const r=await fetch('/api/music/nas/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items})}).then(r=>r.json());
     if(!r.ok) throw new Error(r.error||'导入失败');
     const nf=(r.notFound||[]).map(x=>({name:(x&&x.name)||x, singer:(x&&x.singer)||''}));
     if(nf.length){ const cur=pendingList(); nf.forEach(n=>{ if(n.name && !cur.some(x=>x.name===n.name)) cur.push(n); }); setPending(cur); }
@@ -518,11 +513,10 @@ async function nasImportSongs(songs, silent){
 }
 /* 每次启动：检查上次没导入成功的歌，后台再试一次 */
 async function nasFlushPending(){
-  if(!fUser) return;
   const list=pendingList();
   if(!list.length) return;
   try{
-    const r=await fetch('/api/music/nas/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:fUser,items:list.map(x=>({name:x.name,singer:x.singer||'',seconds:0}))})}).then(r=>r.json());
+    const r=await fetch('/api/music/nas/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:list.map(x=>({name:x.name,singer:x.singer||'',seconds:0}))})}).then(r=>r.json());
     if(!r.ok) return;
     const nf=(r.notFound||[]).map(x=>(x&&x.name)||x);
     setPending(list.filter(x=>nf.includes(x.name)));
@@ -530,11 +524,10 @@ async function nasFlushPending(){
   }catch(e){ /* 保留，下次启动再试 */ }
 }
 async function makeFavPlaylist(){
-  if(!fUser){ openSet(); toast('先填写飞牛音乐账号'); return; }
   if(!liked.length){ toast('收藏是空的'); return; }
   const btn=$('toFnPlaylist'); if(btn){ btn.disabled=true; btn.textContent='正在导入飞牛歌单…'; }
   try{
-    const r=await fetch('/api/music/nas/playlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:fUser,name:'我的收藏',items:liked})}).then(r=>r.json());
+    const r=await fetch('/api/music/nas/playlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'我的收藏',items:liked})}).then(r=>r.json());
     if(!r.ok) throw new Error(r.error||'失败');
     toast('飞牛歌单「'+r.playlistName+'」：新增 '+r.added+' 首，已有 '+r.existing+' 首，下载中 '+r.downloading+' 首');
   }catch(e){ toast('转歌单失败：'+(e.message||'')); }
@@ -558,7 +551,6 @@ async function playFavChart(i){
 /* 收藏的榜单 → 一键导入飞牛音乐歌单（库里已有的直接加，缺的自动下载后入单） */
 async function importFavChart(i){
   const c=favCharts[i]; if(!c) return;
-  if(!fUser){ openSet(); toast('先填写飞牛音乐账号'); return; }
   try{
     toast('正在读取榜单…');
     const r=await fetch('/api/music/chart?id='+encodeURIComponent(c.id)+'&source='+encodeURIComponent(c.source)).then(r=>r.json());
@@ -568,7 +560,7 @@ async function importFavChart(i){
     const dup = favCharts.some(x=>x!==c && x.name===c.name && x.source!==c.source);
     const plName = dup ? ((SRC_NAMES[c.source]||c.source)+'·'+c.name) : c.name;
     toast('正在导入 '+list.length+' 首到飞牛歌单「'+plName+'」…');
-    const p=await fetch('/api/music/nas/playlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:fUser,name:plName,items:list})}).then(r=>r.json());
+    const p=await fetch('/api/music/nas/playlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:plName,items:list})}).then(r=>r.json());
     if(!p.ok) throw new Error(p.error||'导入失败');
     toast('飞牛歌单「'+p.playlistName+'」：新增 '+p.added+' 首，已有 '+p.existing+' 首，下载中 '+p.downloading+' 首');
   }catch(e){ toast('导入失败：'+(e.message||'')); }

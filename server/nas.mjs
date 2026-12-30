@@ -109,6 +109,29 @@ function getDisks() {
   return { disks, healthy, raid: md.includes('raid') }
 }
 
+let _lastCpu=null
+function getCpuPct(){
+  try{
+    const t=read((hasHost?H:'')+'/proc/stat','')
+    const m=t.match(/^cpu\s+(.+)$/m); if(!m) return null
+    const a=m[1].trim().split(/\s+/).map(Number)
+    const idle=a[3]+(a[4]||0), total=a.reduce((x,y)=>x+y,0)
+    if(!_lastCpu){ _lastCpu={idle,total}; return null }
+    const dt=total-_lastCpu.total, di=idle-_lastCpu.idle
+    _lastCpu={idle,total}
+    if(dt<=0) return null
+    return Math.max(0,Math.min(100,Math.round((1-di/dt)*100)))
+  }catch(e){ return null }
+}
+function getMem(){
+  try{
+    const t=read((hasHost?H:'')+'/proc/meminfo','')
+    const g=k=>{ const m=t.match(new RegExp('^'+k+':\\s+(\\d+)','m')); return m?Number(m[1])*1024:0 }
+    const total=g('MemTotal'), avail=g('MemAvailable')
+    return { total, used: Math.max(0,total-avail) }
+  }catch(e){ return { total:0, used:0 } }
+}
+
 export function getNas() {
   const uptime = Number(read('/proc/uptime', '0').split(' ')[0]) || os.uptime()
   const vols = getVolumes()
@@ -128,6 +151,9 @@ export function getNas() {
     healthy: diskInfo.healthy,
     temps,
     maxTemp: temps.length ? temps[0].temp : null,
+    cpu: getCpuPct(),
+    mem: getMem(),
+    load: (()=>{ try{ return (read((hasHost?H:'')+'/proc/loadavg','').split(' ').slice(0,3).map(Number)) }catch(e){ return [] } })(),
     updated: Date.now(),
   }
 }
