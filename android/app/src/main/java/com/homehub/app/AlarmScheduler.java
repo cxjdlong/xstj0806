@@ -42,6 +42,7 @@ public final class AlarmScheduler {
 
             StringBuilder ids = new StringBuilder();
             long now = System.currentTimeMillis();
+            long nextAt = Long.MAX_VALUE;
             for (int k = 0; k < arr.length(); k++) {
                 org.json.JSONObject o = arr.getJSONObject(k);
                 String id = o.optString("id", String.valueOf(k));
@@ -63,6 +64,16 @@ public final class AlarmScheduler {
                     catch (Exception e2) { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi); }
                 }
                 ids.append(id).append(",");
+                if (at < nextAt) nextAt = at;
+            }
+
+            /* 有待提醒闹钟 → 起「闹钟守护」前台服务让进程常驻（防系统锁屏杀 App 把闹钟清掉）；没有就停掉 */
+            if (ids.length() > 0) {
+                String txt = "下一个提醒 " + new java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA)
+                        .format(new java.util.Date(nextAt)) + (arr.length() > 1 ? (" 等 " + arr.length() + " 个") : "");
+                GuardService.ensure(ctx, txt);
+            } else {
+                GuardService.stop(ctx);
             }
             /* 存档：手机重启后 BootReceiver 用 alarm_json 原样恢复（AlarmManager 重启会清空） */
             sp.edit().putString(KEY_IDS, ids.toString()).putString(KEY_JSON, src).apply();
