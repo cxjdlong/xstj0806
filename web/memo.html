@@ -168,13 +168,13 @@ function render(){
     return;
   }
   const now=Date.now();
-  $('list').innerHTML=arr.map(m=>{
+  $('list').innerHTML=arr.map((m,idx)=>{
     const tm = m.remindAt ? `<span class="tm${m.remindAt<now?' over':''}">⏰ ${fmtTime(m.remindAt)}</span>` : '';
     /* 没标题就拿正文第一行当标题显示（不再显示"无标题"），正文仍完整显示在下面 */
     const firstLine = (m.content||'').split('\n')[0].trim();
     const headTxt = m.title || firstLine || '（空）';
     const body = (m.content && m.title) ? `<div class="mc">${esc(m.content)}</div>` : '';
-    const upd = `<div class="mt2"><span>${fmtTime(m.updatedAt||m.createdAt||now)}</span><span class="sw">← 左滑删除</span></div>`;
+    const upd = `<div class="mt2"><span>${fmtTime(m.updatedAt||m.createdAt||now)}</span>${idx===0?'<span class="sw">← 左滑删除</span>':''}</div>`;
     return `<div class="mwrap" data-id="${esc(m.id)}">
       <div class="mact"><button class="mdel" data-del="${esc(m.id)}">删除</button></div>
       <div class="memo" data-id="${esc(m.id)}"><div class="mt"><b>${esc(headTxt)}</b>${tm}<button class="mgrab" aria-label="拖动排序">≡</button></div>${body}${upd}</div>
