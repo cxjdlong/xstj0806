@@ -34,9 +34,11 @@ public final class AlarmScheduler {
             if (!prev.isEmpty()) {
                 for (String id : prev.split(",")) {
                     if (id.isEmpty()) continue;
-                    PendingIntent old = PendingIntent.getBroadcast(ctx, id.hashCode(),
-                            new Intent(ctx, AlarmReceiver.class), flags);
-                    try { am.cancel(old); } catch (Exception e) { }
+                    for (int rc : new int[]{id.hashCode(), id.hashCode() + 13}) {
+                        PendingIntent old = PendingIntent.getBroadcast(ctx, rc,
+                                new Intent(ctx, AlarmReceiver.class), flags);
+                        try { am.cancel(old); } catch (Exception e) { }
+                    }
                 }
             }
 
@@ -53,18 +55,31 @@ public final class AlarmScheduler {
                 i.putExtra("body", o.optString("body", ""));
                 i.putExtra("id", id);   /* 传字符串 id：与接收端/AlarmActivity 的通知 id 规则一致 */
                 PendingIntent pi = PendingIntent.getBroadcast(ctx, id.hashCode(), i, flags);
+                boolean exactOk = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms();
+                /* 双排：① 系统闹钟级 setAlarmClock（系统当用户闹钟处理，Doze/省电都放行，还会显示临近闹钟图标）
+                       ② 精确闹钟 setExactAndAllowWhileIdle（记账 App 验证那档）
+                   两个不同 requestCode 各自独立，谁先到点谁触发，接收端 4 秒去重防双响 */
                 try {
-                    /* 记账 App 验证过的做法：setExactAndAllowWhileIdle（省电也准点）+ 无精确权限时退回普通闹钟 */
-                    boolean exactOk = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms();
+                    PendingIntent show = PendingIntent.getActivity(ctx, id.hashCode() + 7,
+                            new Intent(ctx, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                    .putExtra("alarm", true), flags);
+                    am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, show), pi);
+                } catch (Exception e) {
+                    Diag.write(ctx, "sched", "setAlarmClock ERR " + e.getClass().getSimpleName() + ":" + e.getMessage());
+                }
+                try {
+                    Intent i2 = new Intent(ctx, AlarmReceiver.class);
+                    i2.putExtra("title", o.optString("title", "备忘录提醒"));
+                    i2.putExtra("body", o.optString("body", ""));
+                    i2.putExtra("id", id);
+                    PendingIntent pi2 = PendingIntent.getBroadcast(ctx, id.hashCode() + 13, i2, flags);
                     if (Build.VERSION.SDK_INT >= 23 && exactOk) {
-                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
-                    } else if (Build.VERSION.SDK_INT >= 31) {
-                        am.set(AlarmManager.RTC_WAKEUP, at, pi);
+                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi2);
                     } else {
-                        am.set(AlarmManager.RTC_WAKEUP, at, pi);
+                        am.set(AlarmManager.RTC_WAKEUP, at, pi2);
                     }
                 } catch (Exception e) {
-                    try { am.set(AlarmManager.RTC_WAKEUP, at, pi); } catch (Exception e2) { }
+                    Diag.write(ctx, "sched", "setExact ERR " + e.getClass().getSimpleName() + ":" + e.getMessage());
                 }
                 ids.append(id).append(",");
                 if (at < nextAt) nextAt = at;

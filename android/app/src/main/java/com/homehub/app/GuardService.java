@@ -131,6 +131,7 @@ public class GuardService extends Service {
             } else {
                 startForeground(NOTIF_ID, n);
             }
+            holdWake();
             if (!loopStarted) {
                 loopStarted = true;
                 handler.post(tick);
