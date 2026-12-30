@@ -178,11 +178,13 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .memo-list .mrow span.none{color:#a9b2c1;background:transparent;font-weight:600}
 .memo-list .mempty{font-size:12px;color:#9aa3b2;padding:8px 2px;cursor:pointer}
 /* NAS 丰富信息 */
-.nasgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:7px}
+.nasgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:7px}
 .nasgrid .ng{background:#f6f9ff;border-radius:10px;padding:5px 6px;min-width:0}
 .nasgrid .ng span{display:block;font-size:9.5px;color:var(--sub);white-space:nowrap}
-.nasgrid .ng b{font-size:12.5px;font-weight:700;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nasgrid .ng b{font-size:12px;font-weight:700;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nas .state .nmeta{margin-left:auto;font-size:10.5px;color:var(--sub);font-weight:600;white-space:nowrap}
+.nas .state span{white-space:nowrap}
+.nas .state{gap:5px;font-size:11.5px}
 .nascap2{font-size:10.5px;color:var(--sub);font-weight:600;margin-left:6px}
 .nasdisks{margin-top:6px;font-size:10.5px;color:#5d6979;display:flex;flex-direction:column;gap:4px;overflow-y:auto;min-height:0;flex:1 1 auto;scrollbar-width:none}
 .nasdisks::-webkit-scrollbar{display:none}
@@ -328,6 +330,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     const o=JSON.parse(localStorage.getItem('hh-v6')||'null');
     if(o&&Array.isArray(o.order)&&o.order.length===DEF_ORDER.length&&o.order.every(id=>el(id))) order=o.order;
     if(o&&o.h) Object.keys(DEF_H).forEach(id=>{ if(typeof o.h[id]==='number') hs[id]=o.h[id]; });
+    if(hs.nas!=null && hs.nas<200) hs.nas=200;   /* NAS 卡内容变多，最小高度补到 200 */
     if(hs.music<196) hs.music=196;
     if(o&&o.cols) Object.keys(o.cols).forEach(id=>{ const c=el(id); if(c&&id!=='hero') c.dataset.col = (o.cols[id]==='F' ? 'F' : 'L'); });
   }catch(e){}
@@ -751,12 +754,11 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       document.getElementById('nasBar').style.width=(v.total?Math.min(100,v.used/v.total*100):0).toFixed(0)+'%';
       const gb=n=>n?((n/1073741824).toFixed(n>=107374182400?0:1)):'--';
       const mem=d.mem||{};
-      const loadArr=d.load||[]; const loadTxt=loadArr.length?loadArr[0].toFixed(2):'--';
+      const memShort = mem.total ? (Math.round(mem.used/1073741824)+'/'+Math.round(mem.total/1073741824)+'G') : '--';
       document.getElementById('nasGrid').innerHTML=
         '<div class="ng"><span>CPU</span><b>'+(d.cpu==null?'--':d.cpu+'%')+'</b></div>'+
-        '<div class="ng"><span>内存</span><b>'+(mem.total?gb(mem.used)+'/'+Math.round(mem.total/1073741824)+'G':'--')+'</b></div>'+
-        '<div class="ng"><span>最高温</span><b>'+(d.maxTemp!=null?d.maxTemp+'°C':'--')+'</b></div>'+
-        '<div class="ng"><span>负载</span><b>'+loadTxt+'</b></div>';
+        '<div class="ng"><span>内存</span><b>'+memShort+'</b></div>'+
+        '<div class="ng"><span>温度</span><b>'+(d.maxTemp!=null?Math.round(d.maxTemp)+'°C':'--')+'</b></div>';
       /* 各传感器温度：一行小字 */
       const tps=(d.temps||[]).filter(t=>t&&t.label).slice(0,6).map(t=>escHtml(t.label)+' '+Math.round(t.temp)+'°').join(' · ');
       document.getElementById('nasDisks').innerHTML=
