@@ -23,6 +23,8 @@ public class AlarmReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context ctx, Intent intent) {
         try {
+            AlarmService.writeDiag(ctx, "recv", "action=" + (intent == null ? "null" : String.valueOf(intent.getAction()))
+                    + " title=" + (intent == null ? "" : String.valueOf(intent.getStringExtra("title"))));
             if (intent != null && AlarmService.ACTION_STOP.equals(intent.getAction())) {
                 try { ctx.startService(new Intent(ctx, AlarmService.class).setAction(AlarmService.ACTION_STOP)); } catch (Exception e) { }
                 return;
@@ -39,8 +41,11 @@ public class AlarmReceiver extends BroadcastReceiver {
                 si.putExtra("id", nid);
                 if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(si);
                 else ctx.startService(si);
+                AlarmService.writeDiag(ctx, "recv", "startService=ok");
                 return;
-            } catch (Exception e) { }
+            } catch (Exception e) {
+                AlarmService.writeDiag(ctx, "recv", "startService ERR " + e.getClass().getSimpleName() + ":" + e.getMessage());
+            }
 
             /* ② 兜底：普通高优先级通知 */
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);

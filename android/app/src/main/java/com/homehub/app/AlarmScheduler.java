@@ -66,6 +66,12 @@ public final class AlarmScheduler {
             }
             /* 存档：手机重启后 BootReceiver 用 alarm_json 原样恢复（AlarmManager 重启会清空） */
             sp.edit().putString(KEY_IDS, ids.toString()).putString(KEY_JSON, src).apply();
+            StringBuilder dg = new StringBuilder();
+            dg.append("scheduled=").append(ids.length() > 0 ? ids.toString() : "-")
+              .append(" exact=").append(Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms())
+              .append(" notifPerm=").append(Build.VERSION.SDK_INT < 33 || ctx.checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED)
+              .append(" in=").append(arr.length());
+            AlarmService.writeDiag(ctx, "sched", dg.toString());
         } catch (Exception e) { }
     }
 }

@@ -232,7 +232,9 @@ function serveStatic(res, pathname) {
     res.writeHead(200, {
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Content-Length': buf.length,
-      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=300',
+      'Cache-Control': ext === '.html' ? 'no-store, no-cache, must-revalidate' : 'public, max-age=300',
+      'Pragma': 'no-cache',
+      'Expires': '0',
     })
     res.end(buf)
   })

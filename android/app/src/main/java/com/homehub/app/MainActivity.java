@@ -233,6 +233,25 @@ public class MainActivity extends Activity {
                 }});
             }
 
+            /** 诊断：把原生闹钟侧状态（排程/广播/响铃/音量/权限）回传给页面上报 */
+            @android.webkit.JavascriptInterface
+            public String alarmDiag() {
+                try {
+                    SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+                    AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+                    org.json.JSONObject o = new org.json.JSONObject();
+                    o.put("ver", getPackageManager().getPackageInfo(getPackageName(), 0).versionName);
+                    o.put("exact", Build.VERSION.SDK_INT < 31 || (am != null && am.canScheduleExactAlarms()));
+                    o.put("notif", Build.VERSION.SDK_INT < 33 || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED);
+                    o.put("ids", sp.getString("alarm_ids", ""));
+                    o.put("json", sp.getString("alarm_json", ""));
+                    o.put("diag", sp.getString("alarm_diag", ""));
+                    return o.toString();
+                } catch (Exception e) {
+                    return "{}";
+                }
+            }
+
             /** 试响：立刻按闹钟方式响 120 秒（验证后台/锁屏响铃） */
             @android.webkit.JavascriptInterface
             public void ringTest() {
