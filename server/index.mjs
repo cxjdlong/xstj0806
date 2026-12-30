@@ -7,7 +7,7 @@ import { searchWy, getCharts, getChart, getLyric, CHART_SOURCES } from './music.
 import { getLx } from './lx.mjs'
 import { getNas } from './nas.mjs'
 import { getWeather } from './weather.mjs'
-import { nasImport, nasPlaylist, nasTasks, nasLibrary, nasLibraryDelete, nasLibraryDups, nasLibraryDedup, nasLogin, nasPlaylists, nasPlaylistTracks, nasPlaylistDelete, nasResolveKey } from './music-nas.mjs'
+import { nasImport, nasPlaylist, nasTasks, nasLibrary, nasLibraryDelete, nasLibraryDups, nasLibraryDedup, nasLogin, nasPlaylists, nasPlaylistTracks, nasPlaylistDelete, nasResolveKey, nasResolveByName } from './music-nas.mjs'
 
 const DRAMA_BASE = process.env.DRAMA_BASE || 'http://192.168.10.10:19131'
 
@@ -92,6 +92,16 @@ async function handleApi(req, res, url) {
       const q = url.searchParams
       const source = (q.get('source') || 'wy').toLowerCase()
       const songmid = q.get('songmid') || q.get('id') || ''
+      /* 飞牛曲库曲目：直接给本地流地址（不走在线音源，旧页面也能播） */
+      if (source === 'nas') {
+        let key = String(songmid).startsWith('nas:') ? String(songmid).slice(4) : ''
+        if (!key) {
+          const rr = nasResolveByName(q.get('name') || '', q.get('singer') || '')
+          if (rr && rr.ok) key = rr.key
+        }
+        if (!key) return sendJson(res, 404, { ok: false, error: '曲库里没找到这首歌' })
+        return sendJson(res, 200, { ok: true, url: '/api/music/nas/stream?key=' + encodeURIComponent(key), source: 'nas', songmid })
+      }
       const quality = q.get('quality') || '128k'
       if (!songmid) return sendJson(res, 400, { ok: false, error: '缺少 songmid' })
       const lx = getLx()
@@ -196,6 +206,9 @@ async function handleApi(req, res, url) {
       }
       res.writeHead(200, { 'Content-Type': ct, 'Content-Length': st.size, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' })
       return fs.createReadStream(full).pipe(res)
+    }
+    if (p === '/api/music/nas/resolve') {
+      return sendJson(res, 200, nasResolveByName(url.searchParams.get('name') || '', url.searchParams.get('singer') || ''))
     }
     if (p === '/api/music/nas/tasks') {
       const out = await nasTasks(url.searchParams.get('username') || '')

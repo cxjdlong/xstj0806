@@ -550,3 +550,17 @@ export function nasResolveKey(key) {
 }
 
 export const NAS_MUSIC_DIR = MUSIC_DIR
+
+/** 按歌名/歌手在本地曲库反查 key（老数据/缺 key 时兜底播放用） */
+export function nasResolveByName(name, singer) {
+  const nn = String(name || '').trim()
+  if (!nn) return { ok: false, error: '缺少歌名' }
+  const lib = scanLibrary(false)
+  const target = normStrict(nn)
+  const base = target.includes('-') ? target.split('-')[0] : target
+  let hit = lib.find(it => normStrict(it.title) === target)
+  if (!hit) hit = lib.find(it => normStrict(it.title).includes(target) || target.includes(normStrict(it.title)))
+  if (!hit) hit = lib.find(it => { const t = normStrict(it.title); return t && (t.includes(base) || base.includes(t)) })
+  if (!hit) return { ok: false, error: '曲库里没找到这首歌' }
+  return { ok: true, key: hit.key, title: hit.title, artist: hit.artist }
+}

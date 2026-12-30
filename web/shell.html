@@ -276,7 +276,7 @@ function setNow(s){
   $('sheetName').textContent=s.name||'';
   $('sheetSinger').textContent=s.singer||'';
   $('sheetCover').innerHTML=s.img?`<img src="${esc(s.img)}" onerror="this.remove()">`:'';
-  store.set('hh-play',{name:s.name,singer:s.singer,img:s.img,songmid:s.songmid,interval:s.interval,source:s.source||'wy',hash:s.hash||''});
+  store.set('hh-play',{name:s.name,singer:s.singer,img:s.img,songmid:s.songmid,interval:s.interval,source:s.source||'wy',hash:s.hash||'',key:s.key||''});
   syncMini(); bcState();
   try{ if(innerFrame.contentWindow) innerFrame.contentWindow.postMessage({type:'hh-now',songmid:s.songmid,name:s.name,singer:s.singer},'*'); }catch(e){}
   loadLyric(s);
@@ -289,6 +289,14 @@ async function playIdx(i,seekTo,nc){
   curIdx=(i%playList.length+playList.length)%playList.length;
   const s=playList[curIdx];
   const stamp=++urlStamp;
+  if(s.source==='nas' && !s.key){
+    /* 老数据/状态恢复没有 key：按歌名去曲库反查一次再播 */
+    try{
+      const rr=await fetch('/api/music/nas/resolve?name='+encodeURIComponent(s.name||'')+'&singer='+encodeURIComponent(s.singer||'')).then(r=>r.json());
+      if(rr && rr.ok && rr.key){ s.key=rr.key; saveState(); }
+    }catch(e){}
+    if(!s.key){ $('miniSinger').textContent='播放失败：曲库里没找到这首歌'; $('miniSinger').classList.remove('lr'); return; }
+  }
   if(s.source==='nas' && s.key){
     setNow(s); errHold=0; $('miniSinger').textContent='正在加载…'; $('miniSinger').classList.remove('lr');
     try{
