@@ -170,10 +170,16 @@ public class AlarmService extends Service {
             }
         } catch (Throwable e) { Diag.write(this, "svc", "audio ERR " + e); }
 
-        /* 铃声：先本地 alarm.wav（不依赖系统/网络），失败退系统闹铃/铃声，再退 ToneGenerator */
-        boolean ok = startPlayer(Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.alarm));
-        if (!ok) ok = startPlayer(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM));
-        if (!ok) ok = startPlayer(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE));
+        /* 铃声：优先系统默认闹铃（系统设置里配的那个），空文件/读不到时退系统铃声 → 内置 alarm.wav → ToneGenerator */
+        boolean ok = false;
+        Uri sysAlarm = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+        if (uriHasData(sysAlarm)) ok = startPlayer(sysAlarm);
+        else Diag.write(this, "svc", "sys alarm uri empty/absent: " + sysAlarm);
+        if (!ok) {
+            Uri sysRing = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+            if (uriHasData(sysRing)) ok = startPlayer(sysRing);
+        }
+        if (!ok) ok = startPlayer(Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.alarm));
         if (!ok) {
             try {
                 tone = new ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME);
@@ -198,6 +204,22 @@ public class AlarmService extends Service {
                 Diag.write(this, "svc", "vib=on");
             }
         } catch (Throwable e) { Diag.write(this, "svc", "vib ERR " + e); }
+    }
+
+    /** 探测系统铃声 uri 是否真的有数据（个别 ROM 的 alarm_alert 指向空文件 → 会静音"播放"） */
+    private boolean uriHasData(Uri uri) {
+        if (uri == null) return false;
+        try {
+            android.content.res.AssetFileDescriptor fd = getContentResolver().openAssetFileDescriptor(uri, "r");
+            if (fd == null) return false;
+            long len = fd.getLength();
+            try { fd.close(); } catch (Throwable ignore) { }
+            Diag.write(this, "svc", "uri " + uri + " len=" + len);
+            return len != 0;
+        } catch (Throwable e) {
+            Diag.write(this, "svc", "uri probe ERR " + e.getClass().getSimpleName() + " " + uri);
+            return false;
+        }
     }
 
     private boolean startPlayer(Uri uri) {
