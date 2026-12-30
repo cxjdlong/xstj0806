@@ -302,7 +302,9 @@ function likedHeadHtml(){
   let extra='';
   if(favTab==='songs'){
     extra = sf
-      ? `<div class="lvbar2"><span class="synced">✓ 已同步到飞牛歌单「${esc(sf.name||'我的收藏')}」</span><button class="lva warn" id="unFnFav">取消同步</button></div>`
+      ? `<div class="lvbar2"><span class="synced">✓ 已同步到飞牛歌单「${esc(sf.name||'我的收藏')}」</span>
+           <button class="lva" id="toFnPlaylist" style="width:auto;margin-top:0;padding:8px 12px">⇩ 补全</button>
+           <button class="lva warn" id="unFnFav">取消同步</button></div>`
       : `<button class="lva" id="toFnPlaylist">${liked.length?('⇩ 同步到飞牛（'+liked.length+' 首）'):'还没有收藏歌曲，点歌曲右边爱心'}</button>`;
   }
   return `<div class="lvbar">
@@ -617,7 +619,7 @@ async function makeFavPlaylist(){
     const r=await fetch('/api/music/nas/playlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:fUser, name:'我的收藏', items:liked})}).then(r=>r.json());
     if(!r.ok) throw new Error(r.error||'失败');
     const st=getSync(); st.fav={guid:r.playlistGuid||'', name:r.playlistName||'我的收藏', at:Date.now()}; setSync(st);
-    toast('已同步飞牛歌单「'+r.playlistName+'」：新增 '+r.added+' 首，已有 '+r.existing+' 首，下载中 '+r.downloading+' 首');
+    toast('已同步飞牛歌单「'+r.playlistName+'」：新增 '+r.added+' 首，已有 '+r.existing+' 首'+(r.downloading?('，'+r.downloading+' 首后台下载中（下完会自动入单）'):''));
     renderSongs();
   }catch(e){ toast('同步失败：'+(e.message||'')); }
   finally{ const b=$('toFnPlaylist'); if(b){ b.disabled=false; b.textContent='⇩ 同步到飞牛（'+liked.length+' 首）'; } }

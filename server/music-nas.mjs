@@ -33,14 +33,47 @@ function userToken(name) {
 let FNOS_TOKEN = ''
 try { FNOS_TOKEN = fs.readFileSync(new URL('./fnos-token.txt', import.meta.url), 'utf8').trim() } catch (e) {}
 
-const TASKS_FILE = '/tmp/hh-nas-tasks.json'
+const META_DIR = path.join(MUSIC_DIR, '.hh-meta')
+const TASKS_FILE = path.join(META_DIR, 'nas-tasks.json')
 const tasks = new Map()
-try { for (const t of JSON.parse(fs.readFileSync(TASKS_FILE, 'utf8'))) tasks.set(t.id, t) } catch (e) {}
-function saveTasks() { try { fs.writeFileSync(TASKS_FILE, JSON.stringify([...tasks.values()].slice(-200))) } catch (e) {} }
-function newTask(title, artist) {
+try {
+  fs.mkdirSync(META_DIR, { recursive: true })
+  for (const t of JSON.parse(fs.readFileSync(TASKS_FILE, 'utf8'))) tasks.set(t.id, t)
+} catch (e) {}
+function saveTasks() { try { fs.mkdirSync(META_DIR, { recursive: true }); fs.writeFileSync(TASKS_FILE, JSON.stringify([...tasks.values()].slice(-400))) } catch (e) {} }
+function newTask(title, artist, playlistGuid, playlistName, token) {
   const id = Math.random().toString(36).slice(2, 10)
-  const t = { id, title, artist, status: 'running', error: '', created: Date.now() }
+  const t = { id, title, artist, status: 'queued', error: '', created: Date.now(),
+    playlistGuid: playlistGuid || '', playlistName: playlistName || '', username: token ? '' : '' }
   tasks.set(id, t); saveTasks(); return t
+}
+
+/* 下载队列：最多 3 路并发，逐首：搜歌→下载→等飞牛扫到→加入歌单 */
+const dlQueue = []
+let dlRunning = 0
+const DL_MAX = 3
+function enqueueTask(t, it, tok) {
+  dlQueue.push({ t, it, tok })
+  pumpQueue()
+}
+function pumpQueue() {
+  while (dlRunning < DL_MAX && dlQueue.length) {
+    const job = dlQueue.shift()
+    dlRunning++
+    runPlaylistTask(job.t, job.it, job.tok).catch(() => {}).then(() => { dlRunning--; pumpQueue() })
+  }
+}
+/* 容器重启后把还没跑完的任务重新排上（token 按账号重新查） */
+function resumeTasks() {
+  const pending = [...tasks.values()].filter(t => (t.status === 'running' || t.status === 'queued') && t.playlistGuid)
+  for (const t of pending) {
+    const tok = t.username ? userToken(t.username) : ''
+    const tk = tok || FNOS_TOKEN
+    if (!tk) continue
+    t.status = 'queued'
+    enqueueTask(t, { name: t.title, singer: t.artist }, tk)
+  }
+  if (pending.length) saveTasks()
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
@@ -281,9 +314,10 @@ export async function nasPlaylist(username, playlistName, items) {
 
   const taskIds = []
   for (const it of downloading) {
-    const t = newTask(it.name || '', it.singer || '')
+    const t = newTask(it.name || '', it.singer || '', target.guid, target.name || name)
+    t.username = String(username || '').trim()
     taskIds.push(t.id)
-    runPlaylistTask(t, target.guid, it, tok)
+    enqueueTask(t, it, tok)
   }
   return {
     ok: true, playlistName: target.name || name, playlistGuid: target.guid,
@@ -291,13 +325,15 @@ export async function nasPlaylist(username, playlistName, items) {
   }
 }
 
-async function runPlaylistTask(t, playlistGuid, it, tok) {
+async function runPlaylistTask(t, it, tok) {
+  t.status = 'running'; saveTasks()
+  const playlistGuid = t.playlistGuid
   try {
     const c = await searchMdlBest(it.name, it.singer)
     if (!c) throw new Error('没搜到可下载的音源')
     await mdlDownload(c)
     let best = null
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 36; i++) {
       await sleep(5000)
       try {
         best = pickFnos(await fnosSearchTracks(tok, [it.name, it.singer].filter(Boolean).join(' ')), it.name, it.singer)
@@ -305,7 +341,7 @@ async function runPlaylistTask(t, playlistGuid, it, tok) {
       if (best) break
     }
     if (!best) throw new Error('下载后飞牛曲库还没扫到（稍后可再导一次）')
-    await fnosAddTracks(tok, playlistGuid, [best.guid])
+    await fnosAddTracks(tok, playlistGuid || '', [best.guid])
     t.status = 'done'
   } catch (e) {
     t.status = 'failed'
@@ -317,7 +353,8 @@ async function runPlaylistTask(t, playlistGuid, it, tok) {
 /** 后台任务状态（看哪些还没下完/失败） */
 export async function nasTasks(username) {
   const items = [...tasks.values()].sort((a, b) => b.created - a.created).slice(0, 80)
-    .map(t => ({ id: t.id, status: t.status, title: t.title, artist: t.artist, error: t.error || '' }))
+    .map(t => ({ id: t.id, status: t.status, title: t.title, artist: t.artist, error: t.error || '',
+      playlist: t.playlistName || '', username: t.username || '' }))
   return { ok: true, items }
 }
 
@@ -593,3 +630,6 @@ export function nasResolveByName(name, singer) {
   if (!hit) return { ok: false, error: '曲库里没找到这首歌' }
   return { ok: true, key: hit.key, title: hit.title, artist: hit.artist }
 }
+
+/* 启动时把上次没跑完的下载任务续上 */
+try { setTimeout(resumeTasks, 3000) } catch (e) {}
