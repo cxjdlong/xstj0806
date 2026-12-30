@@ -379,7 +379,8 @@ window.addEventListener('message',e=>{
   else if(d.type==='hh-lyric'){ $('sheet').classList.add('show'); }
   else if(d.type==='hh-stop'){
     pausedByDrama=true; restoreAt=audio.currentTime||0; audio.pause();
-  } else if(d.type==='hh-open'){ $('sheet').classList.add('show'); }
+  } else if(d.type==='hh-seek'){ try{ if(audio && isFinite(audio.duration) && audio.duration>0){ audio.currentTime = audio.duration * Math.max(0,Math.min(1,(d.pct||0)/100)); } }catch(e){} }
+  else if(d.type==='hh-open'){ $('sheet').classList.add('show'); }
   else if(d.type==='hh-mini-hide'){ miniHidden=!!d.on; syncMini(); }
 });
 

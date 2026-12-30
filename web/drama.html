@@ -446,5 +446,17 @@ loadList();
 })();
 </script>
 
+
+<script>
+/* 站内跳转用 replace，不堆历史（侧滑/返回键不会跳回上一个板块） */
+document.addEventListener('click', function(e){
+  var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+  if(!a) return;
+  var h = a.getAttribute('href') || '';
+  if(!h || h.charAt(0)==='#' || h.indexOf('javascript:')===0 || a.target==='_blank') return;
+  e.preventDefault(); e.stopPropagation();
+  location.replace(h);
+}, true);
+</script>
 </body>
 </html>

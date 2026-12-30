@@ -108,6 +108,8 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .player .tt b{display:block;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .player .tt span{font-size:11px;color:var(--sub)}
 .pbar{width:100%;margin-top:2px}
+.pbar .track{position:relative;touch-action:none;cursor:pointer}
+.pbar .track::after{content:'';position:absolute;left:0;right:0;top:-14px;bottom:-14px}
 .pbar .track{height:4px;border-radius:2px;background:#e7ebf2;overflow:hidden}
 .pbar .track i{display:block;height:100%;width:0;border-radius:2px;background:var(--grad)}
 .pbar .times{display:flex;justify-content:space-between;font-size:10.5px;color:#9aa3b2;margin-top:6px}
@@ -615,6 +617,41 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   }catch(e){}
   window.addEventListener('focus',()=>{ loadLedger(); loadPlay(); loadMemos(); });
 
+  /* ---------- 首页正在播放：进度条可点/拖动选时间 ---------- */
+  (function(){
+    const track=document.querySelector('#musicPlayer .pbar .track');
+    const bar=document.getElementById('mBar');
+    if(!track||!bar) return;
+    const p2=n=>String(n).padStart(2,'0');
+    function parseDur(txt){ const m=String(txt||'').match(/(\d+):(\d+)/); return m? Number(m[1])*60+Number(m[2]) : 0; }
+    function fmt(sec){ sec=Math.max(0,Math.round(sec)); return p2(Math.floor(sec/60))+':'+p2(sec%60); }
+    let dragging=false, lastPct=0;
+    function pctOf(e){ const r=track.getBoundingClientRect(); return Math.max(0, Math.min(100, (e.clientX-r.left)/r.width*100)); }
+    function preview(p){
+      bar.style.width=p.toFixed(1)+'%';
+      const dur=parseDur(document.getElementById('mDur').textContent);
+      if(dur>0) document.getElementById('mCur').textContent=fmt(dur*p/100);
+    }
+    function commit(p){ try{ window.parent.postMessage({type:'hh-seek', pct:p}, '*'); }catch(e){} }
+    track.addEventListener('pointerdown', function(e){
+      dragging=true; e.stopPropagation(); e.preventDefault();
+      try{ track.setPointerCapture(e.pointerId); }catch(_){}
+      lastPct=pctOf(e); preview(lastPct);
+    });
+    track.addEventListener('pointermove', function(e){
+      if(!dragging) return; e.stopPropagation();
+      lastPct=pctOf(e); preview(lastPct);
+    });
+    function end(e){
+      if(!dragging) return; dragging=false;
+      try{ e.stopPropagation(); }catch(_){}
+      commit(lastPct);
+    }
+    track.addEventListener('pointerup', end);
+    track.addEventListener('pointercancel', function(){ dragging=false; });
+    track.addEventListener('click', function(e){ e.stopPropagation(); });
+  })();
+
   /* ---------- 顶部称呼：默认「乐享生活」，点击可改（只改称呼，不改 App 名） ---------- */
   const BKEY='hh-appname';
   function applyBrand(){
@@ -734,8 +771,8 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       return '<div class="mrow"><b>'+escHtml(m.title||m.content||'（无标题）')+'</b>'+(t?'<span>⏰ '+t+'</span>':'<span class="none">无提醒</span>')+'</div>';
     }).join('');
   }
-  document.getElementById('memoList').addEventListener('click',()=>{ location.href='memo.html'; });
-  document.getElementById('memoMore').addEventListener('click',e=>{ e.stopPropagation(); location.href='memo.html'; });
+  document.getElementById('memoList').addEventListener('click',()=>{ location.replace('memo.html'); });
+  document.getElementById('memoMore').addEventListener('click',e=>{ e.stopPropagation(); location.replace('memo.html'); });
   loadMemos();
 
   /* ---------- NAS ---------- */
@@ -779,7 +816,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 
   document.getElementById('qNas').addEventListener('click',()=>document.getElementById('nas').scrollIntoView({behavior:'smooth',block:'center'}));
 
-  document.getElementById('musicPlayer').addEventListener('click',()=>{ location.href='music.html'; });
+  document.getElementById('musicPlayer').addEventListener('click',()=>{ location.replace('music.html'); });
 
   /* ---------- 正在播放控制（壳内全局播放器） ---------- */
   const inShellIdx = (window.parent !== window);
@@ -802,9 +839,21 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   $i('mModeBtn').onclick = e=>{ e.stopPropagation(); sendShell({type:'hh-mode'}); };
   $i('mLrcBtn').onclick = e=>{ e.stopPropagation(); sendShell({type:'hh-lyric'}); };
   document.getElementById('ledger').addEventListener('click',e=>{
-    if(e.target.closest('.more')) location.href='ledger.html';
+    if(e.target.closest('.more')) location.replace('ledger.html');
   });
 })();
+</script>
+
+<script>
+/* 站内跳转用 replace，不堆历史（侧滑/返回键不会跳回上一个板块） */
+document.addEventListener('click', function(e){
+  var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+  if(!a) return;
+  var h = a.getAttribute('href') || '';
+  if(!h || h.charAt(0)==='#' || h.indexOf('javascript:')===0 || a.target==='_blank') return;
+  e.preventDefault(); e.stopPropagation();
+  location.replace(h);
+}, true);
 </script>
 </body>
 </html>
