@@ -1,0 +1,465 @@
+// 飞牛音乐对接（不依赖 music-add）：直连 go-music-dl(:19010) 搜索/下载 + 飞牛音乐 unix socket 建歌单/加歌
+import http from 'http'
+import fs from 'fs'
+import path from 'path'
+import { execFileSync } from 'child_process'
+
+const MDL = process.env.MUSICDL_BASE || 'http://192.168.10.10:19010/music'
+const SOCK = process.env.FNOS_SOCKET || '/host/run/trim_music.socket'
+const MUSIC_DIR = process.env.MUSIC_DIR || '/music'   /* 挂载的曲库目录（可写） */
+const MIN_BYTES = 300 * 1024   /* 小于 300KB 的"音频"基本是版权提示/试听片段，直接丢弃 */
+const FNOS_DB = process.env.FNOS_DB || '/host/usr/local/apps/@appdata/trim.music/db/music.db'
+function userToken(name) {
+  const nm = String(name || '').trim()
+  if (!nm) return ''
+  try {
+    const esc = nm.replace(/'/g, "''")
+    /* 飞牛音乐 token 存在 user_token 表（一个账号可能多条，取未过期的最新一条） */
+    const raw = execFileSync('sqlite3', ['-readonly', '-json', FNOS_DB,
+      `SELECT t.token, t.expired_at FROM user_token t JOIN user u ON u.id = t.user_id ` +
+      `WHERE u.name = '${esc}' ORDER BY t.id DESC LIMIT 30`], { timeout: 6000 }).toString().trim()
+    if (!raw) return ''
+    const rows = JSON.parse(raw)
+    const now = Date.now()
+    for (const r of rows) {
+      const ex = String(r.expired_at || '').replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1')
+      const ts = Date.parse(ex)
+      if (!ex || isNaN(ts) || ts > now) return r.token
+    }
+    return ''
+  } catch (e) { return '' }
+}
+
+let FNOS_TOKEN = ''
+try { FNOS_TOKEN = fs.readFileSync(new URL('./fnos-token.txt', import.meta.url), 'utf8').trim() } catch (e) {}
+
+const TASKS_FILE = '/tmp/hh-nas-tasks.json'
+const tasks = new Map()
+try { for (const t of JSON.parse(fs.readFileSync(TASKS_FILE, 'utf8'))) tasks.set(t.id, t) } catch (e) {}
+function saveTasks() { try { fs.writeFileSync(TASKS_FILE, JSON.stringify([...tasks.values()].slice(-200))) } catch (e) {} }
+function newTask(title, artist) {
+  const id = Math.random().toString(36).slice(2, 10)
+  const t = { id, title, artist, status: 'running', error: '', created: Date.now() }
+  tasks.set(id, t); saveTasks(); return t
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+
+function norm2(s) {
+  return String(s || '').toLowerCase().replace(/[\s\u3000]/g, '')
+    .replace(/[·・.,，。'"“”‘’!！?？\-_~～&+()（）\[\]【】]/g, '')
+}
+const VARIANT = /伴奏|伴唱|纯音乐|instrumental|DJ|慢摇|变速|环绕|现场|Live|片段|改编|remix|合唱|女声版|翻唱|cover|抖音|降调|降速/i
+
+/* ---------------- 飞牛音乐（unix socket） ---------------- */
+function fnosReq(method, path, body, token) {
+  return new Promise((resolve, reject) => {
+    const data = body != null ? Buffer.from(JSON.stringify(body)) : null
+    const req = http.request({
+      socketPath: SOCK,
+      path: '/music/api/v1' + path,
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: (token || FNOS_TOKEN),
+        ...(data ? { 'Content-Length': data.length } : {}),
+      },
+      timeout: 20000,
+    }, (res) => {
+      let s = ''
+      res.setEncoding('utf8')
+      res.on('data', c => { s += c })
+      res.on('end', () => {
+        let j = null
+        try { j = JSON.parse(s) } catch (e) { return reject(new Error('飞牛音乐返回非JSON: ' + s.slice(0, 120))) }
+        if (j.code && j.code !== 0) return reject(new Error('飞牛音乐 ' + j.code + ': ' + j.msg))
+        resolve(j.data)
+      })
+    })
+    req.on('timeout', () => req.destroy(new Error('飞牛音乐接口超时')))
+    req.on('error', e => reject(new Error('飞牛音乐接口不可达: ' + e.message)))
+    if (data) req.write(data)
+    req.end()
+  })
+}
+const fnosPlaylists = (tok) => fnosReq('GET', '/playlist/list', null, tok).then(d => (d && d.list) || [])
+const fnosCreatePlaylist = (tok, name) => fnosReq('POST', '/playlist/create', { name }, tok)
+const fnosSearchTracks = (tok, q) => fnosReq('GET', '/search/track?q=' + encodeURIComponent(q) + '&page=1&size=20', null, tok).then(d => (d && d.list) || [])
+const fnosAddTracks = (tok, guid, trackGuids) => fnosReq('POST', '/playlist/add-track', { guid, trackGUIDs: trackGuids }, tok)
+const fnosPlaylistTracks = (tok, guid) => fnosReq('GET', '/track/playlist-detail/list?playlistGUID=' + encodeURIComponent(guid) + '&page=1&size=100&sort=', null, tok).then(d => (d && d.list) || [])
+
+function pickFnos(list, name, singer) {
+  const nn = norm2(name), ns = norm2(singer)
+  if (!nn) return null
+  let best = null, bs = 0
+  for (const t of list) {
+    const title = String(t.title || '')
+    const artists = (t.artists || []).map(a => a.name || '').join(' ')
+    const raw = title + ' ' + artists
+    const tn = norm2(title)
+    let s = 0
+    if (tn === nn) s += 10
+    else if (tn.startsWith(nn) || tn.includes(nn)) s += 6
+    else continue
+    if (ns && norm2(raw).includes(ns)) s += 5
+    if (VARIANT.test(raw) && !VARIANT.test(name + ' ' + (singer || ''))) s -= 8
+    if (s > bs) { bs = s; best = t }
+  }
+  return bs >= 10 ? best : null
+}
+
+/* ---------------- go-music-dl ---------------- */
+function htmlUnesc(s) {
+  return String(s || '').replace(/&#34;|&quot;/g, '"').replace(/&#39;|&#x27;/g, "'")
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+}
+async function mdlSearch(q) {
+  const u = MDL + '/search?q=' + encodeURIComponent(q) + '&type=song&sources=netease&sources=qq&sources=kuwo&sources=migu'
+  const r = await fetch(u, { headers: { 'User-Agent': 'homehub/1.0' } })
+  if (!r.ok) return []
+  const html = await r.text()
+  const out = []
+  const re = /<li\b[^>]*class="[^"]*song-card[^"]*"[^>]*>/g
+  let m
+  while ((m = re.exec(html))) {
+    const map = {}
+    m[0].replace(/data-([a-z-]+)=(?:"([^"]*)"|'([^']*)')/g, (_, k, a, b) => { map[k] = htmlUnesc(a != null ? a : b); return '' })
+    if (!map.id) continue
+    out.push({
+      id: map.id, source: map.source || 'netease', name: map.name || '', artist: map.artist || '',
+      album: map.album || '', duration: parseInt(String(map.duration || '0').replace(/\D/g, ''), 10) || 0,
+      cover: map.cover || '', extra: map.extra || '',
+    })
+  }
+  return out
+}
+function pickMdl(cards, name, singer) {
+  const nn = norm2(name), ns = norm2(singer)
+  if (!nn) return null
+  const srcBad = VARIANT.test(String(name || '') + ' ' + String(singer || ''))
+  let best = null, bs = 0
+  for (const c of cards) {
+    const tn = norm2(c.name), ta = norm2(c.artist)
+    let s = 0
+    if (tn === nn) s += 8
+    else if (tn && (tn.includes(nn) || nn.includes(tn))) s += 4
+    else continue
+    if (ns && (ta.includes(ns) || ns.includes(ta) || tn.includes(ns))) s += 5
+    if (!srcBad && VARIANT.test((c.name || '') + ' ' + (c.artist || ''))) s -= 6
+    if (s > bs) { bs = s; best = c }
+  }
+  return bs >= 8 ? best : null
+}
+async function searchMdlBest(name, singer) {
+  const q = [name, singer].filter(Boolean).join(' ')
+  const cards = await mdlSearch(q)
+  return pickMdl(cards, name, singer)
+}
+function sanitizeName(s) {
+  return String(s || '').replace(/[\\/:*?"<>|\r\n\t]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)
+}
+function extOf(ct) {
+  ct = String(ct || '').toLowerCase()
+  if (ct.includes('flac')) return '.flac'
+  if (ct.includes('mp4') || ct.includes('m4a')) return '.m4a'
+  if (ct.includes('wav')) return '.wav'
+  if (ct.includes('ogg')) return '.ogg'
+  return '.mp3'
+}
+async function mdlDownload(c) {
+  const qs = new URLSearchParams({
+    id: c.id, source: c.source, name: c.name, artist: c.artist || '',
+    album: c.album || '', cover: c.cover || '', extra: c.extra || '',
+  }).toString()
+  const r = await fetch(MDL + '/download?' + qs, { headers: { 'User-Agent': 'homehub/1.0' } })
+  if (!r.ok) throw new Error('下载失败 ' + r.status)
+  const ct = r.headers.get('content-type') || ''
+  if (ct.includes('json') || ct.includes('html') || ct.includes('text/')) {
+    const t = await r.text().catch(() => '')
+    throw new Error('音源返回异常：' + t.slice(0, 80).replace(/\s+/g, ' '))
+  }
+  const buf = Buffer.from(await r.arrayBuffer())
+  if (!buf.length) throw new Error('下载内容为空')
+  if (buf.length < MIN_BYTES) throw new Error('文件只有 ' + Math.round(buf.length / 1024) + 'KB，疑似版权提示/试听片段，已丢弃')
+  const title = sanitizeName(c.name || '未知歌曲')
+  const artist = sanitizeName(c.artist || '')
+  const base = (artist ? title + ' - ' + artist : title).slice(0, 150)
+  const dir = MUSIC_DIR
+  let file = path.join(dir, base + extOf(ct))
+  try {
+    if (fs.existsSync(file)) return { ok: true, skipped: true, file }
+    fs.mkdirSync(dir, { recursive: true })
+    /* 先写 .part 再改名，避免飞牛扫到半截文件 */
+    const tmp = file + '.part'
+    fs.writeFileSync(tmp, buf)
+    fs.renameSync(tmp, file)
+  } catch (e) {
+    throw new Error('写入曲库失败：' + (e.message || e))
+  }
+  return { ok: true, size: buf.length, file }
+}
+
+/* ---------------- 对外接口 ---------------- */
+
+/** 收藏的歌 → 直接下载进 NAS 曲库（go-music-dl 落盘 /vol2/1000/video/music，飞牛音乐自动入库） */
+export async function nasLogin(name) {
+  const nm = String(name || '').trim()
+  if (!nm) return { ok: false, code: 400, error: '请输入飞牛音乐账号' }
+  const tok = userToken(nm)
+  if (!tok) return { ok: false, code: 401, error: '没有这个飞牛音乐账号' }
+  try {
+    const pls = await fnosPlaylists(tok)
+    return { ok: true, user: nm, playlists: pls.length }
+  } catch (e) {
+    return { ok: false, code: 401, error: '飞牛音乐校验失败：' + (e.message || e) }
+  }
+}
+
+export async function nasImport(username, items) {
+  if (!Array.isArray(items) || !items.length) throw new Error('没有歌曲')
+  let queued = 0
+  const notFound = []
+  const queue = items.slice()
+  const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
+    while (queue.length) {
+      const it = queue.shift()
+      try {
+        const c = await searchMdlBest(it.name, it.singer)
+        if (!c) { notFound.push({ name: it.name || '', singer: it.singer || '' }); continue }
+        await mdlDownload(c)
+        queued++
+      } catch (e) {
+        notFound.push({ name: it.name || '', singer: it.singer || '' })
+      }
+    }
+  })
+  await Promise.all(workers)
+  return { ok: true, queued, notFound, taskIds: [] }
+}
+
+/** 歌单 → 飞牛音乐歌单：曲库已有直接加；缺的后台下载，等飞牛扫到再自动加入 */
+export async function nasPlaylist(username, playlistName, items) {
+  const name = String(playlistName || '我的收藏').trim()
+  if (!Array.isArray(items) || !items.length) throw new Error('没有歌曲')
+  const tok = userToken(username)
+  if (!tok) throw new Error('请先在音乐设置里登录飞牛音乐账号')
+  const pls = await fnosPlaylists(tok)
+  let target = pls.find(p => p && p.name === name && !String(p.guid || '').startsWith('online:'))
+  if (!target) {
+    const c = await fnosCreatePlaylist(tok, name)
+    target = { guid: c && c.guid, name: (c && c.name) || name }
+    if (!target.guid) throw new Error('新建歌单失败')
+  }
+  let have = new Set()
+  try { (await fnosPlaylistTracks(tok, target.guid)).forEach(t => have.add(norm2(t.title))) } catch (e) {}
+
+  let added = 0
+  let existing = 0
+  const downloading = []
+  const toAdd = []
+  for (const it of items) {
+    const nm = norm2(it.name)
+    if (have.has(nm)) { existing++; continue }
+    let best = null
+    try {
+      best = pickFnos(await fnosSearchTracks(tok, [it.name, it.singer].filter(Boolean).join(' ')), it.name, it.singer)
+    } catch (e) {}
+    if (best) { toAdd.push(best.guid); have.add(nm) }
+    else downloading.push(it)
+  }
+  if (toAdd.length) { await fnosAddTracks(tok, target.guid, toAdd); added = toAdd.length }
+
+  const taskIds = []
+  for (const it of downloading) {
+    const t = newTask(it.name || '', it.singer || '')
+    taskIds.push(t.id)
+    runPlaylistTask(t, target.guid, it, tok)
+  }
+  return {
+    ok: true, playlistName: target.name || name, playlistGuid: target.guid,
+    added, existing, downloading: downloading.length, taskIds,
+  }
+}
+
+async function runPlaylistTask(t, playlistGuid, it, tok) {
+  try {
+    const c = await searchMdlBest(it.name, it.singer)
+    if (!c) throw new Error('没搜到可下载的音源')
+    await mdlDownload(c)
+    let best = null
+    for (let i = 0; i < 30; i++) {
+      await sleep(5000)
+      try {
+        best = pickFnos(await fnosSearchTracks(tok, [it.name, it.singer].filter(Boolean).join(' ')), it.name, it.singer)
+      } catch (e) {}
+      if (best) break
+    }
+    if (!best) throw new Error('下载后飞牛曲库还没扫到（稍后可再导一次）')
+    await fnosAddTracks(tok, playlistGuid, [best.guid])
+    t.status = 'done'
+  } catch (e) {
+    t.status = 'failed'
+    t.error = e.message || String(e)
+  }
+  saveTasks()
+}
+
+/** 后台任务状态（看哪些还没下完/失败） */
+export async function nasTasks(username) {
+  const items = [...tasks.values()].sort((a, b) => b.created - a.created).slice(0, 80)
+    .map(t => ({ id: t.id, status: t.status, title: t.title, artist: t.artist, error: t.error || '' }))
+  return { ok: true, items }
+}
+
+
+/* ---------------- 曲库管理（列出 / 删除保护 / 一键去重） ---------------- */
+const AUDIO_EXTS = new Set(['.mp3', '.flac', '.m4a', '.wav', '.ape', '.ogg', '.aac', '.wma'])
+let _libCache = { t: 0, list: null }
+
+function normStrict(s) {   /* 去重口径：保留括号内容（版本不同不算重复） */
+  return String(s || '').toLowerCase().replace(/[\s\u3000]/g, '')
+    .replace(/[·・.,，。'"“”‘’!！?？\-_~～&+]/g, '')
+}
+function walkAudio(dir, root) {
+  const out = []
+  let ents = []
+  try { ents = fs.readdirSync(dir, { withFileTypes: true }) } catch (e) { return out }
+  for (const e of ents) {
+    const full = path.join(dir, e.name)
+    if (e.isDirectory()) { out.push(...walkAudio(full, root)); continue }
+    if (!e.isFile()) continue
+    const ext = path.extname(e.name).toLowerCase()
+    if (!AUDIO_EXTS.has(ext)) continue
+    const rel = path.relative(root, full)
+    const parts = rel.split(path.sep)
+    let title, artist
+    if (parts.length >= 2) { title = path.basename(e.name, path.extname(e.name)); artist = parts[parts.length - 2] }
+    else {
+      const stem = path.basename(e.name, path.extname(e.name))
+      const i = stem.lastIndexOf(' - ')
+      if (i > 0) { title = stem.slice(0, i).trim(); artist = stem.slice(i + 3).trim() }
+      else { title = stem; artist = '' }
+    }
+    let size = 0, mtime = 0
+    try { const st = fs.statSync(full); size = st.size; mtime = st.mtimeMs } catch (e) {}
+    out.push({ key: rel, title, artist, size, mtime })
+  }
+  return out
+}
+function scanLibrary(force) {
+  const now = Date.now()
+  if (!force && _libCache.list && now - _libCache.t < 30000) return _libCache.list
+  const list = walkAudio(MUSIC_DIR, MUSIC_DIR)
+  _libCache = { t: now, list }
+  return list
+}
+
+/** 查这首歌出现在哪些账号的哪些歌单里（直接查飞牛音乐 SQLite，和 music-add 的逻辑一致） */
+function whoHasTrack(title) {
+  if (!title) return {}
+  const esc = String(title).replace(/'/g, "''")
+  const sql = `SELECT p.name, COALESCE(u.name,'') FROM playlist_track pt ` +
+    `JOIN playlist p ON p.id = pt.playlist_id JOIN track t ON t.id = pt.track_id ` +
+    `LEFT JOIN user u ON u.id = pt.user_id WHERE t.title = '${esc}'`
+  const out = {}
+  const raw = execFileSync('sqlite3', ['-readonly', '-json', FNOS_DB, sql], { timeout: 8000 }).toString().trim()
+  if (!raw) return out
+  let rows = []
+  try { rows = JSON.parse(raw) } catch (e) { return out }
+  for (const r of rows) {
+    const pname = String(r.name || '').trim() || '(未命名)'
+    const uname = String(r['COALESCE(u.name,\'\')'] || '').trim() || '未知账号'
+    ;(out[uname] = out[uname] || []).push(pname)
+  }
+  return out
+}
+
+/** 删除前的歌单保护：别人歌单里 → 拒绝；自己歌单里 → 需要 confirm */
+function guardDelete(title, confirm, owner) {
+  const owners = whoHasTrack(title)
+  const others = Object.keys(owners).filter(u => u !== owner)
+  if (others.length) {
+    const detail = others.map(u => `${u} 的歌单「${owners[u].join('、')}」`).join('；')
+    return { code: 403, error: '这首歌还在别人的歌单里，不允许删除：' + detail }
+  }
+  const mine = owners[owner]
+  if (mine && mine.length && !confirm) {
+    return { code: 409, error: '这首歌在你的歌单「' + mine.join('、') + '」里，确认要删除吗？' }
+  }
+  return null
+}
+
+function needLogin(username) {
+  const u = String(username || '').trim()
+  if (!u || !userToken(u)) return { ok: false, code: 401, error: '请先在音乐设置里登录飞牛音乐账号' }
+  return null
+}
+
+export async function nasLibrary(page = 1, size = 30, q = '', username = '') {
+  const na = needLogin(username); if (na) return na
+  const kw = String(q || '').trim().toLowerCase()
+  let rows = scanLibrary(true)
+  if (kw) rows = rows.filter(it => it.title.toLowerCase().includes(kw) || (it.artist || '').toLowerCase().includes(kw))
+  rows = rows.slice().sort((a, b) => (b.mtime || 0) - (a.mtime || 0))
+  const per = Math.max(1, Math.min(100, Number(size) || 30))
+  const pg = Math.max(1, Number(page) || 1)
+  const start = (pg - 1) * per
+  return {
+    ok: true, total: rows.length, page: pg, size: per,
+    pages: Math.ceil(rows.length / per),
+    items: rows.slice(start, start + per).map(it => ({ key: it.key, title: it.title, artist: it.artist })),
+  }
+}
+
+export async function nasLibraryDelete(key, confirm, username = '') {
+  const na = needLogin(username); if (na) return na
+  const rel = String(key || '').trim()
+  if (!rel || rel.includes('..') || rel.startsWith('/')) throw new Error('非法路径')
+  const full = path.resolve(MUSIC_DIR, rel)
+  if (!full.startsWith(path.resolve(MUSIC_DIR) + path.sep)) throw new Error('非法路径')
+  if (!fs.existsSync(full)) throw new Error('文件不存在')
+  const parts = rel.split(path.sep)
+  const title = parts.length >= 2 ? path.basename(full, path.extname(full))
+    : (() => { const st = path.basename(full, path.extname(full)); const i = st.lastIndexOf(' - '); return i > 0 ? st.slice(0, i).trim() : st })()
+  const g = guardDelete(title, !!confirm, String(username || '').trim())
+  if (g) return { ok: false, ...g }
+  fs.unlinkSync(full)
+  try { const lrc = full.replace(/\.[^.]+$/, '.lrc'); if (fs.existsSync(lrc)) fs.unlinkSync(lrc) } catch (e) {}
+  try { if (fs.readdirSync(path.dirname(full)).length === 0) fs.rmdirSync(path.dirname(full)) } catch (e) {}
+  _libCache = { t: 0, list: null }
+  return { ok: true, key: rel }
+}
+
+export async function nasLibraryDups(username = '') {
+  const na = needLogin(username); if (na) return na
+  const list = scanLibrary(true)
+  const g = new Map()
+  for (const it of list) {
+    const k = normStrict(it.title) + '|' + normStrict(it.artist)
+    if (!g.has(k)) g.set(k, [])
+    g.get(k).push(it)
+  }
+  const groups = []
+  for (const arr of g.values()) {
+    if (arr.length < 2) continue
+    arr.sort((a, b) => (b.size || 0) - (a.size || 0))
+    groups.push({ keep: arr[0], dups: arr.slice(1) })
+  }
+  return { ok: true, total: groups.reduce((n, x) => n + x.dups.length, 0), groups }
+}
+
+export async function nasLibraryDedup(username = '') {
+  const { groups } = await nasLibraryDups(username)
+  if (!groups) return { ok: false, code: 401, error: '请先在音乐设置里登录飞牛音乐账号' }
+  const removed = []
+  const skipped = []
+  for (const grp of groups) {
+    for (const d of grp.dups) {
+      try {
+        const r = await nasLibraryDelete(d.key, true, username)
+        if (r.ok) removed.push(d.key)
+        else skipped.push({ key: d.key, error: r.error || '不允许删除' })
+      } catch (e) { skipped.push({ key: d.key, error: e.message || String(e) }) }
+    }
+  }
+  return { ok: true, removed: removed.length, skipped }
+}

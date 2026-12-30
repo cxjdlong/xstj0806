@@ -1,0 +1,32 @@
+services:
+  homehub:
+    container_name: homehub
+    build: .
+    image: homehub:latest
+    restart: unless-stopped
+    ports:
+      - "19020:19020"
+    environment:
+      - PORT=19020
+      - HOST_ROOT=/host
+      - TZ=Asia/Shanghai
+    volumes:
+      - /:/host:ro
+    read_only: false
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+  drama:
+    image: ghcr.io/kid941005/hongguo-web:latest
+    container_name: homehub-drama
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Shanghai
+      - MAX_STREAMS=4
+    ports:
+      - "19131:8787"
+    volumes:
+      - ./drama-data:/app/data
