@@ -85,7 +85,18 @@ const fnosPlaylists = (tok) => fnosReq('GET', '/playlist/list', null, tok).then(
 const fnosCreatePlaylist = (tok, name) => fnosReq('POST', '/playlist/create', { name }, tok)
 const fnosSearchTracks = (tok, q) => fnosReq('GET', '/search/track?q=' + encodeURIComponent(q) + '&page=1&size=20', null, tok).then(d => (d && d.list) || [])
 const fnosAddTracks = (tok, guid, trackGuids) => fnosReq('POST', '/playlist/add-track', { guid, trackGUIDs: trackGuids }, tok)
-const fnosPlaylistTracks = (tok, guid) => fnosReq('GET', '/track/playlist-detail/list?playlistGUID=' + encodeURIComponent(guid) + '&page=1&size=100&sort=', null, tok).then(d => (d && d.list) || [])
+async function fnosPlaylistTracksAll(tok, guid) {
+  const out = []
+  for (let page = 1; page <= 40; page++) {
+    const d = await fnosReq('GET', '/track/playlist-detail/list?playlistGUID=' + encodeURIComponent(guid) + '&page=' + page + '&size=100&sort=', null, tok)
+    const list = (d && d.list) || []
+    out.push(...list)
+    const total = Number((d && d.total) || 0)
+    if (!list.length || (total && out.length >= total)) break
+  }
+  return out
+}
+const fnosPlaylistTracks = (tok, guid) => fnosPlaylistTracksAll(tok, guid)
 
 function pickFnos(list, name, singer) {
   const nn = norm2(name), ns = norm2(singer)
@@ -495,22 +506,40 @@ export async function nasPlaylistTracks(username, guid) {
   try {
     const raw = await fnosPlaylistTracks(tok, g)
     const lib = scanLibrary(false)
+    const loose = (x) => String(x || '').toLowerCase().replace(/\([^)]*\)|（[^）]*）|\[[^\]]*\]/g, '')
+      .replace(/[\s\u3000·・.,，。'"“”‘’!！?？\-_~～&+]/g, '')
     const byTitle = new Map()
+    const byLoose = new Map()
     const put = (k, it) => { if (k && !byTitle.has(k)) byTitle.set(k, it) }
+    const putL = (k, it) => { if (k && !byLoose.has(k)) byLoose.set(k, it) }
     for (const it of lib) {
       put(normStrict(it.title), it)
       put(normStrict(it.title + (it.artist || '')), it)
       /* 文件名常写成「歌名 - 歌手」：两种拼法都建索引，按歌名也能命中 */
       const i = it.title.lastIndexOf(' - ')
-      if (i > 0) { put(normStrict(it.title.slice(0, i)), it); put(normStrict(it.title.slice(i + 3) + it.title.slice(0, i)), it) }
+      const base = i > 0 ? it.title.slice(0, i) : it.title
+      const sing = i > 0 ? it.title.slice(i + 3) : (it.artist || '')
+      if (i > 0) { put(normStrict(base), it); put(normStrict(sing + base), it) }
+      putL(loose(base), it); putL(loose(base + sing), it); putL(loose(it.title), it)
     }
     const items = (raw || []).map(t => {
       const title = String(t.title || '')
       const artists = (t.artists || []).map(a => a.name || '').join('、')
       const ti = title.lastIndexOf(' - ')
       const baseTitle = ti > 0 ? title.slice(0, ti) : title
-      const hit = byTitle.get(normStrict(title)) || byTitle.get(normStrict(title + artists))
-        || byTitle.get(normStrict(baseTitle)) || byTitle.get(normStrict(baseTitle + artists)) || null
+      let hit = byTitle.get(normStrict(title)) || byTitle.get(normStrict(title + artists))
+        || byTitle.get(normStrict(baseTitle)) || byTitle.get(normStrict(baseTitle + artists))
+        || byLoose.get(loose(baseTitle)) || byLoose.get(loose(baseTitle + artists)) || byLoose.get(loose(title))
+      if (!hit) {
+        /* 最后一步：宽松包含匹配（任一边包含对方即可） */
+        const lt = loose(baseTitle)
+        if (lt.length >= 2) {
+          for (const [k, it] of byLoose) {
+            if (k && (k === lt || k.includes(lt) || lt.includes(k))) { hit = it; break }
+          }
+        }
+      }
+      hit = hit || null
       return {
         name: title,
         singer: artists,
