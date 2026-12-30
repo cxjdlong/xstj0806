@@ -40,6 +40,16 @@ try {
   fs.mkdirSync(META_DIR, { recursive: true })
   for (const t of JSON.parse(fs.readFileSync(TASKS_FILE, 'utf8'))) tasks.set(t.id, t)
 } catch (e) {}
+/* 载入时去掉重复的排队任务（同一歌单同一首歌只留一条） */
+function dedupeTasks() {
+  const seen = new Map()
+  for (const t of [...tasks.values()]) {
+    if (t.status !== 'queued' && t.status !== 'running') continue
+    const k = (t.playlistGuid || '') + '|' + norm2(t.title)
+    const prev = seen.get(k)
+    if (prev) { tasks.delete(t.id) } else { seen.set(k, t.id) }
+  }
+}
 function saveTasks() { try { fs.mkdirSync(META_DIR, { recursive: true }); fs.writeFileSync(TASKS_FILE, JSON.stringify([...tasks.values()].slice(-400))) } catch (e) {} }
 function newTask(title, artist, playlistGuid, playlistName, token) {
   const id = Math.random().toString(36).slice(2, 10)
@@ -51,9 +61,10 @@ function newTask(title, artist, playlistGuid, playlistName, token) {
 /* 下载队列：最多 3 路并发，逐首：搜歌→下载→等飞牛扫到→加入歌单 */
 const dlQueue = []
 let dlRunning = 0
-const DL_MAX = 3
+const DL_MAX = 5
 function enqueueTask(t, it, tok) {
   dlQueue.push({ t, it, tok })
+  try { if (dlQueue.length === 1 || dlQueue.length % 50 === 0) console.log('[nas] enqueue, queue=' + dlQueue.length + ' running=' + dlRunning) } catch (e) {}
   pumpQueue()
 }
 function pumpQueue() {
@@ -65,7 +76,9 @@ function pumpQueue() {
 }
 /* 容器重启后把还没跑完的任务重新排上（token 按账号重新查） */
 function resumeTasks() {
+  dedupeTasks()
   const pending = [...tasks.values()].filter(t => (t.status === 'running' || t.status === 'queued') && t.playlistGuid)
+  console.log('[nas] resumeTasks pending=' + pending.length + ' queue=' + dlQueue.length)
   for (const t of pending) {
     const tok = t.username ? userToken(t.username) : ''
     const tk = tok || FNOS_TOKEN
@@ -312,16 +325,27 @@ export async function nasPlaylist(username, playlistName, items) {
   }
   if (toAdd.length) { await fnosAddTracks(tok, target.guid, toAdd); added = toAdd.length }
 
+  /* 去重：同一个歌单里已经在排队/下载中的歌不再重复建任务（多次点「补全」也不会爆队列） */
+  const busy = new Map()
+  for (const t of tasks.values()) {
+    if ((t.status === 'queued' || t.status === 'running') && t.playlistGuid === target.guid) {
+      busy.set(norm2(t.title), t.id)
+    }
+  }
   const taskIds = []
+  let skipped = 0
   for (const it of downloading) {
+    const k = norm2(it.name || '')
+    if (k && busy.has(k)) { skipped++; continue }
     const t = newTask(it.name || '', it.singer || '', target.guid, target.name || name)
     t.username = String(username || '').trim()
+    busy.set(k, t.id)
     taskIds.push(t.id)
     enqueueTask(t, it, tok)
   }
   return {
     ok: true, playlistName: target.name || name, playlistGuid: target.guid,
-    added, existing, downloading: downloading.length, taskIds,
+    added, existing, downloading: downloading.length - skipped, queued: taskIds.length, skipped, taskIds,
   }
 }
 
@@ -333,8 +357,8 @@ async function runPlaylistTask(t, it, tok) {
     if (!c) throw new Error('没搜到可下载的音源')
     await mdlDownload(c)
     let best = null
-    for (let i = 0; i < 36; i++) {
-      await sleep(5000)
+    for (let i = 0; i < 25; i++) {
+      await sleep(4000)
       try {
         best = pickFnos(await fnosSearchTracks(tok, [it.name, it.singer].filter(Boolean).join(' ')), it.name, it.singer)
       } catch (e) {}

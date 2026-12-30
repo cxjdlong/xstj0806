@@ -334,8 +334,9 @@ function renderFavCharts(){
   if(!favCharts.length) body='<div class="empty">还没有收藏的榜单<br>在榜单页点 ★ 收藏</div>';
   else body=favCharts.map((c,i)=>{
     const sc=syncCharts()[c.source+':'+c.id];
+    const pend=dlPendMap[sc&&sc.guid||'']||0;
     return `<div class="favrow">
-      <div class="fi" data-chart="${i}"><b>${esc(c.name)}</b><span>${esc(SRC_NAMES[c.source]||c.source||'')}${typeof c.count==='number'?(' · '+c.count+' 首'):''}</span></div>
+      <div class="fi" data-chart="${i}"><b>${esc(c.name)}</b><span>${esc(SRC_NAMES[c.source]||c.source||'')}${typeof c.count==='number'?(' · '+c.count+' 首'):''}${pend?(' · 下载中 '+pend):''}</span></div>
       <button class="fbtn2" data-fplay="${i}">▶ 播放</button>
       ${sc?`<button class="fbtn2 imp" data-fnimp2="${i}">⇩ 补全</button><button class="fbtn2 imp on" data-fnun="${i}">✓ 已同步</button>`:`<button class="fbtn2 imp" data-fimp="${i}">⇩ 飞牛</button>`}
     </div>`;
@@ -737,7 +738,7 @@ async function cancelChartSync(i){
 }
 
 /* ---------- 顶部下载/添加进度（轮询服务端任务） ---------- */
-let dlTimer=null, dlHadWork=false, dlDoneAt=0;
+let dlTimer=null, dlHadWork=false, dlDoneAt=0, dlPendMap={};
 let dlClientBusy='';   /* 网页侧正在提交同步/补全时先显示忙碌态 */
 async function pollDl(){
   try{
@@ -754,6 +755,8 @@ async function pollDl(){
     const queued=list.filter(x=>x.status==='queued').length;
     const running=list.filter(x=>x.status==='running').length;
     const work=queued+running;
+    dlPendMap={};
+    list.forEach(x=>{ if(x.status==='queued'||x.status==='running'){ const g=x.playlistGuid||''; if(g) dlPendMap[g]=(dlPendMap[g]||0)+1; } });
     const bar=$('dlBar');
     if(work>0){
       dlHadWork=true; dlDoneAt=0;
