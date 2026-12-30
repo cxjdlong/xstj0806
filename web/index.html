@@ -38,6 +38,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   display:flex;flex-direction:column;min-width:0;transition:box-shadow .18s;position:relative}
 .card.full{grid-column:1 / 3}
 #hero{height:auto!important;min-height:126px}
+#ai{height:auto!important;min-height:104px;max-height:320px}
 .chead{display:flex;align-items:center;gap:8px;margin-bottom:10px;touch-action:none;cursor:grab;flex:none}
 .drag-handle{touch-action:none;cursor:grab}
 .chead,.drag-handle{user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
@@ -174,9 +175,10 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .wxnow{font-size:11.5px;font-weight:600;color:#6f7c90}
 .wxdays{font-size:10.5px;color:#8993a4;margin-top:2px}
 /* 首页备忘录卡 */
-.memo-list{display:flex;flex-direction:column;gap:5px;overflow-y:auto;flex:1;min-height:0;scrollbar-width:none}
+.memo-list{display:flex;flex-direction:column;gap:5px;overflow-y:auto;flex:1;min-height:0;scrollbar-width:none;scroll-snap-type:y proximity;-webkit-overflow-scrolling:touch}
 .memo-list::-webkit-scrollbar{display:none}
-.memo-list .mrow{display:flex;align-items:center;gap:8px;background:#f6f9ff;border-radius:11px;padding:8px 10px;cursor:pointer}
+.memo-list .mrow{display:flex;align-items:center;gap:8px;background:#f6f9ff;border-radius:11px;padding:8px 10px;cursor:pointer;flex:none;scroll-snap-align:start}
+.memo-list .mrow.over span{color:#d1423c;background:#ffe6e6}
 .memo-list .mrow b{font-size:12.5px;font-weight:700;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .memo-list .mrow span{font-size:10.5px;color:#b07a10;background:#fff3d9;border-radius:999px;padding:2px 7px;flex:none;font-weight:700}
 .memo-list .mrow span.none{color:#a9b2c1;background:transparent;font-weight:600}
@@ -346,7 +348,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   }catch(e){}
 
   cards.forEach(c=>{
-    if(c.id!=='hero') c.style.height=hs[c.id]+'px';   /* 问候卡高度随内容自适应（天气行会折行） */
+    if(c.id!=='hero' && c.id!=='ai') c.style.height=hs[c.id]+'px';   /* 问候卡/备忘录卡高度随内容自适应 */
     if(c.id!=='hero') c.insertAdjacentHTML('beforeend','<span class="h s"></span><span class="h sw"></span><span class="h se"></span>');
     if(c.id!=='hero'){
       const head=c.querySelector('.chead');
@@ -776,10 +778,13 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     const box=document.getElementById('memoList'); if(!box) return;
     if(!arr.length){ box.innerHTML='<div class="mempty">还没有备忘，点这里去记一条</div>'; return; }
     arr.sort((a,b)=>((b.updatedAt||b.createdAt||0)-(a.updatedAt||a.createdAt||0)));
+    const now=Date.now();
     box.innerHTML=arr.map(m=>{
       const t=m.remindAt?memoTime(m.remindAt):'';
-      return '<div class="mrow"><b>'+escHtml(m.title||m.content||'（无标题）')+'</b>'+(t?'<span>⏰ '+t+'</span>':'<span class="none">无提醒</span>')+'</div>';
+      const over=(m.remindAt && m.remindAt<now);
+      return '<div class="mrow'+(over?' over':'')+'"><b>'+escHtml(m.title||m.content||'（无标题）')+'</b>'+(t?'<span>⏰ '+t+'</span>':'')+'</div>';
     }).join('');
+    box.scrollTop=0;
   }
   document.getElementById('memoList').addEventListener('click',()=>{ location.replace('memo.html'); });
   document.getElementById('memoMore').addEventListener('click',e=>{ e.stopPropagation(); location.replace('memo.html'); });
