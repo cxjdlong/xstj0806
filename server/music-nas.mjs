@@ -354,7 +354,7 @@ async function runPlaylistTask(t, it, tok) {
 export async function nasTasks(username) {
   const items = [...tasks.values()].sort((a, b) => b.created - a.created).slice(0, 80)
     .map(t => ({ id: t.id, status: t.status, title: t.title, artist: t.artist, error: t.error || '',
-      playlist: t.playlistName || '', username: t.username || '' }))
+      playlist: t.playlistName || '', playlistGuid: t.playlistGuid || '', username: t.username || '' }))
   return { ok: true, items }
 }
 

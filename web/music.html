@@ -137,6 +137,17 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .lva.warn{width:auto;margin-top:0;padding:8px 12px;background:#f2f5fa;color:#7a8699}
 .fbtn2.imp.on{background:#e6f7ee;color:#18a957}
 .fbtn2.del{background:#ffe9e7;color:#d9453f}
+/* 顶部飞牛下载进度条 */
+.dlbar{display:none;align-items:center;gap:8px;margin:0 2px 8px;padding:8px 12px;border-radius:14px;
+  background:linear-gradient(90deg,#eef4ff,#f7fbff);box-shadow:inset 0 0 0 1px #dbe7ff;font-size:12px;font-weight:700;color:#2563eb}
+.dlbar.show{display:flex}
+.dlbar .spin{width:13px;height:13px;border-radius:50%;border:2px solid #b6d0fb;border-top-color:#2563eb;animation:dlspin .8s linear infinite;flex:none}
+@keyframes dlspin{to{transform:rotate(360deg)}}
+.dlbar .txt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dlbar .done{color:#18a957}
+.dlbar .fail{color:#d9453f}
+.dlbar .prog{height:4px;border-radius:4px;background:#dbe7ff;width:56px;flex:none;overflow:hidden}
+.dlbar .prog i{display:block;height:100%;background:#2563eb}
 /* 曲库管理 */
 .libbar{display:flex;gap:8px;margin-bottom:10px}
 .libbar input{flex:1;min-width:0;border:0;outline:0;background:#f4f7fb;border-radius:11px;padding:10px 12px;font-size:13px;font-family:inherit;color:var(--txt)}
@@ -159,6 +170,8 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     <button class="tbtn" id="btnSet" aria-label="音乐设置"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     <button class="tbtn" id="btnReload" aria-label="刷新"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg></button>
   </div>
+
+  <div class="dlbar" id="dlBar"><span class="spin"></span><span class="txt" id="dlTxt">飞牛后台下载中…</span><span class="prog"><i id="dlProg" style="width:0%"></i></span></div>
 
   <div class="search">
     <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
@@ -687,6 +700,40 @@ async function cancelChartSync(i){
   }catch(e){ toast('取消失败：'+(e.message||'')); }
 }
 
+/* ---------- 顶部下载/添加进度（轮询服务端任务） ---------- */
+let dlTimer=null, dlHadWork=false, dlDoneAt=0;
+async function pollDl(){
+  try{
+    if(!fUser){ $('dlBar').classList.remove('show'); return; }
+    const r=await fetch('/api/music/nas/tasks?username='+encodeURIComponent(fUser)).then(r=>r.json());
+    const list=(r.items||[]).filter(x=>!x.username || x.username===fUser);
+    const queued=list.filter(x=>x.status==='queued').length;
+    const running=list.filter(x=>x.status==='running').length;
+    const work=queued+running;
+    const bar=$('dlBar');
+    if(work>0){
+      dlHadWork=true; dlDoneAt=0;
+      const total=work;
+      const doneCnt=list.filter(x=>x.status==='done').length;
+      const failed=list.filter(x=>x.status==='failed').length;
+      bar.classList.add('show');
+      $('dlTxt').innerHTML='飞牛后台下载中 '+work+' 首'+(failed?(' <span class="fail">（失败 '+failed+'）</span>'):'')+(queued?('，排队 '+queued):'');
+      $('dlProg').style.width=Math.round((doneCnt/(doneCnt+total||1))*100)+'%';
+    } else if(dlHadWork && !dlDoneAt){
+      dlDoneAt=Date.now();
+      const failed=list.filter(x=>x.status==='failed').length;
+      bar.classList.add('show');
+      $('dlTxt').innerHTML='<span class="done">飞牛下载完成，已自动加入歌单'+(failed?('（失败 '+failed+' 首）'):'')+'</span>';
+      $('dlProg').style.width='100%';
+      if(likedMode && favTab==='fn') renderFnPlaylists();
+    } else if(dlDoneAt && Date.now()-dlDoneAt>3000){
+      dlHadWork=false; bar.classList.remove('show');
+    }
+  }catch(e){}
+  clearTimeout(dlTimer);
+  dlTimer=setTimeout(pollDl, 4000);
+}
+
 /* ---------- 飞牛歌单（列出来直接播放） ---------- */
 let fnPls=[];
 async function renderFnPlaylists(){
@@ -698,8 +745,14 @@ async function renderFnPlaylists(){
     if(!r.ok) throw new Error(r.error||'加载失败');
     fnPls=r.items||[];
     if(!fnPls.length){ $('songsList').innerHTML=likedHeadHtml()+'<div class="empty">飞牛上还没有歌单</div>'; return; }
+    /* 各歌单还在下载的数量（后台任务按 playlistGuid 统计） */
+    let pend={};
+    try{
+      const tk=await fetch('/api/music/nas/tasks?username='+encodeURIComponent(fUser)).then(r=>r.json());
+      (tk.items||[]).forEach(x=>{ if(x.status==='queued'||x.status==='running'){ const g=(x.playlistGuid||x.playlist||''); if(g) pend[g]=(pend[g]||0)+1; } });
+    }catch(e){}
     $('songsList').innerHTML=likedHeadHtml()+fnPls.map((p,i)=>`<div class="favrow">
-        <div class="fi" data-fnopen="${i}"><b>${esc(p.name)}</b><span>${typeof p.count==='number'?(p.count+' 首'):''}</span></div>
+        <div class="fi" data-fnopen="${i}"><b>${esc(p.name)}</b><span>${typeof p.count==='number'?(p.count+' 首'):''}${pend[p.guid]?(' · 下载中 '+pend[p.guid]):''}</span></div>
         <button class="fbtn2" data-fnplay="${i}">▶ 播放</button>
         <button class="fbtn2 del" data-fndel="${i}">删除</button>
       </div>`).join('');
@@ -820,6 +873,7 @@ function pageSwipeBack(){
 syncLibBtn();
 loadCharts('wy');
 setTimeout(nasFlushPending, 2500);
+setTimeout(pollDl, 1500);
 (function(){
   const p=store.get('hh-play',null);
   if(p){ curSong=p; }
