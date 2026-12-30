@@ -627,6 +627,7 @@ async function nasFlushPending(){
 async function makeFavPlaylist(){
   if(!liked.length){ toast('收藏是空的'); return; }
   if(!needFnos()) return;
+  dlClientBusy='正在同步「我的收藏」到飞牛…'; pollDl();
   const btn=$('toFnPlaylist'); if(btn){ btn.disabled=true; btn.textContent='正在同步到飞牛…'; }
   try{
     const r=await fetch('/api/music/nas/playlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:fUser, name:'我的收藏', items:liked})}).then(r=>r.json());
@@ -635,7 +636,7 @@ async function makeFavPlaylist(){
     toast('已同步飞牛歌单「'+r.playlistName+'」：新增 '+r.added+' 首，已有 '+r.existing+' 首'+(r.downloading?('，'+r.downloading+' 首后台下载中（下完会自动入单）'):''));
     renderSongs();
   }catch(e){ toast('同步失败：'+(e.message||'')); }
-  finally{ const b=$('toFnPlaylist'); if(b){ b.disabled=false; b.textContent='⇩ 同步到飞牛（'+liked.length+' 首）'; } }
+  finally{ dlClientBusy=''; const b=$('toFnPlaylist'); if(b){ b.disabled=false; b.textContent='⇩ 同步到飞牛（'+liked.length+' 首）'; } pollDl(); }
 }
 async function deleteFnPlaylist(guid, name){
   const r=await fetch('/api/music/nas/playlist/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:fUser, guid})}).then(r=>r.json());
@@ -679,12 +680,14 @@ async function importFavChart(i){
     const dup = favCharts.some(x=>x!==c && x.name===c.name && x.source!==c.source);
     const plName = dup ? ((SRC_NAMES[c.source]||c.source)+'·'+c.name) : c.name;
     toast('正在导入 '+list.length+' 首到飞牛歌单「'+plName+'」…');
+    dlClientBusy='正在导入「'+esc(plName)+'」到飞牛…'; pollDl();
     const p=await fetch('/api/music/nas/playlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:fUser, name:plName, items:list})}).then(r=>r.json());
     if(!p.ok) throw new Error(p.error||'导入失败');
     const st=getSync(); st.charts=st.charts||{}; st.charts[c.source+':'+c.id]={guid:p.playlistGuid||'', name:p.playlistName||plName, at:Date.now()}; setSync(st);
     toast('已同步飞牛歌单「'+p.playlistName+'」：新增 '+p.added+' 首，已有 '+p.existing+' 首，下载中 '+p.downloading+' 首');
     if(likedMode && favTab==='charts') renderFavCharts();
   }catch(e){ toast('导入失败：'+(e.message||'')); }
+  finally{ dlClientBusy=''; pollDl(); }
 }
 
 async function cancelChartSync(i){
@@ -702,9 +705,17 @@ async function cancelChartSync(i){
 
 /* ---------- 顶部下载/添加进度（轮询服务端任务） ---------- */
 let dlTimer=null, dlHadWork=false, dlDoneAt=0;
+let dlClientBusy='';   /* 网页侧正在提交同步/补全时先显示忙碌态 */
 async function pollDl(){
   try{
     if(!fUser){ $('dlBar').classList.remove('show'); return; }
+    if(dlClientBusy){
+      $('dlBar').classList.add('show');
+      $('dlTxt').innerHTML=dlClientBusy;
+      $('dlProg').style.width='30%';
+      clearTimeout(dlTimer); dlTimer=setTimeout(pollDl, 1500);
+      return;
+    }
     const r=await fetch('/api/music/nas/tasks?username='+encodeURIComponent(fUser)).then(r=>r.json());
     const list=(r.items||[]).filter(x=>!x.username || x.username===fUser);
     const queued=list.filter(x=>x.status==='queued').length;
@@ -726,8 +737,12 @@ async function pollDl(){
       $('dlTxt').innerHTML='<span class="done">飞牛下载完成，已自动加入歌单'+(failed?('（失败 '+failed+' 首）'):'')+'</span>';
       $('dlProg').style.width='100%';
       if(likedMode && favTab==='fn') renderFnPlaylists();
-    } else if(dlDoneAt && Date.now()-dlDoneAt>3000){
-      dlHadWork=false; bar.classList.remove('show');
+    } else {
+      /* 空闲也保留一条细状态：登录了就有，随时能看到同步/下载状态 */
+      const failed=list.filter(x=>x.status==='failed').length;
+      bar.classList.add('show');
+      $('dlTxt').innerHTML='飞牛同步就绪'+(failed?(' <span class="fail">（历史失败 '+failed+' 首，可点「⇩ 补全」重下）</span>'):'')+(dlHadWork?' · 暂无下载任务':'');
+      $('dlProg').style.width='100%';
     }
   }catch(e){}
   clearTimeout(dlTimer);
