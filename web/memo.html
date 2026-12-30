@@ -382,13 +382,19 @@ function checkFreeze(){
     const frozen=(d.diag||'').includes('heartbeat gap');
     let ignored=true;
     try{ if(typeof N.isIgnoringBatteryOpt==='function') ignored=!!N.isIgnoringBatteryOpt(); }catch(e){}
-    if(!frozen && ignored) return;
+    const noExact=(d.exact===false), noNotif=(d.notif===false);
+    if(!frozen && ignored && !noExact && !noNotif) return;
+    const missing=[];
+    if(noExact) missing.push('精确闹钟权限');
+    if(noNotif) missing.push('通知权限');
+    if(!ignored) missing.push('电池不优化');
+    if(frozen) missing.push('系统冻结过本App');
     const b=document.createElement('div');
     b.style.cssText='margin:10px 12px;padding:10px 12px;border-radius:12px;background:#ffe3e3;color:#a12b2b;font-size:13px;line-height:1.7';
-    b.innerHTML='⚠️ 系统在冻结本 App'+(frozen?'（检测到心跳断档）':'（未加入电池白名单）')+'，锁屏/后台到点会被推迟。<br>'
+    b.innerHTML='⚠️ 闹钟权限未就绪：'+(missing.join('、')||'系统冻结')+'，锁屏/后台到点会被推迟。<br>'
       +'<span style="display:inline-block;margin-top:6px;padding:6px 12px;border-radius:10px;background:#d9453f;color:#fff" onclick="requestBatteryOpt()">① 一键：不优化电池</span> '
       +'<span style="display:inline-block;margin-top:6px;padding:6px 12px;border-radius:10px;background:#8a5cf6;color:#fff" onclick="openAppSettings()">② 系统设置</span><br>'
-      +'<span style="font-size:12px">魅族路径：手机管家 → 隐私权限 → 后台管理 → 本 App 允许后台运行 + 允许自启动；电池 → 允许后台高耗电；通知里允许「锁屏显示 / 后台弹出界面」；最近任务卡片加锁</span>';
+      +'<span style="font-size:12px">魅族路径：手机管家 → 隐私权限 → 后台管理 → 本 App 允许后台运行 + 允许自启动；电池 → 允许后台高耗电/关闭严格省电；系统设置 → 声音与振动 → 免打扰 → 允许本 App 闹钟响；通知设置里允许「锁屏显示 / 后台弹出界面」；最近任务卡片加锁</span>';
     const top=document.querySelector('.topbar');
     if(top && top.parentNode) top.parentNode.insertBefore(b, top.nextSibling);
   }catch(e){}

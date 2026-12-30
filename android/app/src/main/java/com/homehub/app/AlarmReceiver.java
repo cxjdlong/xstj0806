@@ -36,6 +36,28 @@ public class AlarmReceiver extends BroadcastReceiver {
             if (title == null || title.isEmpty()) title = "备忘录提醒";
             if (body == null) body = "";
 
+            /* 校验时间：比预定时间早 60 秒以上的广播视为误触发，直接忽略 */
+            try {
+                if (key != null) {
+                    android.content.SharedPreferences sp = context.getSharedPreferences(AlarmScheduler.PREFS, Context.MODE_PRIVATE);
+                    String js = sp.getString(AlarmScheduler.KEY_JSON, "");
+                    if (js != null && !js.isEmpty()) {
+                        org.json.JSONArray arr = new org.json.JSONArray(js);
+                        for (int k = 0; k < arr.length(); k++) {
+                            org.json.JSONObject o = arr.getJSONObject(k);
+                            if (key.equals(o.optString("id"))) {
+                                long at = o.optLong("at", 0);
+                                if (at > 0 && System.currentTimeMillis() < at - 60000) {
+                                    Diag.write(context, "recv", "too early, skip");
+                                    return;
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+            } catch (Exception e) { }
+
             synchronized (AlarmReceiver.class) {
                 long now = System.currentTimeMillis();
                 if (now - lastFireAt < 4000) { Diag.write(context, "recv", "skip duplicate"); return; }
