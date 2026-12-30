@@ -68,12 +68,12 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .hi{font-size:19px;font-weight:700}
 .sub{font-size:12px;color:#6f7c90;margin-top:4px}
 .sub b{color:#e8890c;font-weight:700}
-.quick{display:flex;gap:7px;margin-top:8px}
-.quick .q{flex:1;min-width:0;background:#fff;border-radius:999px;padding:8px 4px;display:flex;align-items:center;
-  justify-content:center;gap:5px;font-size:11.5px;font-weight:600;color:#3b4759;cursor:pointer;
-  box-shadow:0 2px 8px rgba(28,52,97,.06);white-space:nowrap;overflow:hidden;text-decoration:none}
-.quick .q i{width:19px;height:19px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center}
-.quick .q i svg{width:11px;height:11px;fill:#fff;stroke:#fff}
+.quick{display:flex;gap:6px;margin-top:9px}
+.quick .q{flex:1;min-width:0;background:#fff;border-radius:13px;padding:9px 2px;display:flex;align-items:center;
+  justify-content:center;gap:4px;font-size:10.5px;font-weight:700;color:#3b4759;cursor:pointer;letter-spacing:-.2px;
+  box-shadow:0 2px 8px rgba(28,52,97,.07);white-space:nowrap;overflow:hidden;text-decoration:none}
+.quick .q i{width:17px;height:17px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center}
+.quick .q i svg{width:10px;height:10px;fill:#fff;stroke:#fff}
 .ai-box{display:flex;align-items:center;gap:8px;background:#f4f6fa;border-radius:14px;padding:6px 6px 6px 14px;margin-top:auto}
 .ai-box input{flex:1;border:0;background:transparent;outline:0;font-size:13px;color:var(--txt);min-width:48px}
 .ai-box input::placeholder{color:#9aa3b2}
@@ -223,7 +223,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
           <a class="q" href="ledger.html"><i style="background:#ffb020"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></i>记一笔</a>
           <a class="q" href="memo.html"><i style="background:#7c5cff"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></i>记备忘</a>
           <a class="q" href="music.html"><i style="background:#22c55e"><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7V5z"/></svg></i>播放歌单</a>
-          <div class="q" id="qNas"><i style="background:#10b981;font-size:8px;font-weight:800;color:#fff;display:flex;align-items:center;justify-content:center">NAS</i>查看 NAS</div>
+          <div class="q" id="qNas"><i style="background:#10b981"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><rect x="4" y="5" width="16" height="6" rx="2"/><rect x="4" y="13" width="16" height="6" rx="2"/></svg></i>看 NAS</div>
         </div>
       </div>
 
@@ -324,7 +324,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 
   const NO_NAS = (function(){ try{ return localStorage.getItem('hh-nonas')==='1'; }catch(e){ return false; } })();
   const DEF_ORDER=['hero','ai','ledger','music','nas'];
-  const DEF_H={hero:130,ai:120,ledger:170,music:196,nas:180};
+  const DEF_H={hero:142,ai:120,ledger:170,music:196,nas:180};
   const colOf=el=>el.dataset.col||'F';
   const el=id=>document.getElementById(id);
   const cards=[...canvas.querySelectorAll('.card')].filter(c=>!(NO_NAS && c.id==='nas'));
@@ -339,6 +339,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     if(o&&Array.isArray(o.order)&&o.order.length===DEF_ORDER.length&&o.order.every(id=>el(id))) order=o.order;
     if(o&&o.h) Object.keys(DEF_H).forEach(id=>{ if(typeof o.h[id]==='number') hs[id]=o.h[id]; });
     if(hs.nas!=null && hs.nas<200) hs.nas=200;   /* NAS 卡内容变多，最小高度补到 200 */
+    if(hs.hero!=null && hs.hero<138) hs.hero=142; /* 问候卡多了天气行，最小高度 142 */
     if(hs.music<196) hs.music=196;
     if(o&&o.cols) Object.keys(o.cols).forEach(id=>{ const c=el(id); if(c&&id!=='hero') c.dataset.col = (o.cols[id]==='F' ? 'F' : 'L'); });
   }catch(e){}
@@ -819,6 +820,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     });
   }
   refreshNas();
+  setTimeout(refreshNas, 2500);   /* 第一次 CPU 采样为空，2.5s 后补一次 */
   setInterval(refreshNas, 30000);
   document.getElementById('refreshBtn').addEventListener('click',()=>{ refreshNas(); loadLedger(); loadPlay(); });
 
