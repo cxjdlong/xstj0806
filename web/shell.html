@@ -289,6 +289,16 @@ async function playIdx(i,seekTo,nc){
   curIdx=(i%playList.length+playList.length)%playList.length;
   const s=playList[curIdx];
   const stamp=++urlStamp;
+  if(s.source==='nas' && s.key){
+    setNow(s); errHold=0; $('miniSinger').textContent='正在加载…'; $('miniSinger').classList.remove('lr');
+    try{
+      audio.src='/api/music/nas/stream?key='+encodeURIComponent(s.key);
+      if(seekTo>0) audio.addEventListener('loadedmetadata',function once(){ audio.currentTime=seekTo; audio.removeEventListener('loadedmetadata',once); },{once:true});
+      await audio.play().catch(()=>{});
+      saveState();
+    }catch(e){ errHold=Date.now()+6000; $('miniSinger').textContent='播放失败：'+(e.message||''); }
+    return;
+  }
   const params=new URLSearchParams({source:s.source||'wy',songmid:s.songmid,name:s.name||'',singer:s.singer||'',interval:s.interval||'',album:s.albumName||'',hash:s.hash||'',strmedia:s.strMediaMid||''});
   if(nc) params.set('nc','1');
   setNow(s);

@@ -132,6 +132,10 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .favrow .fi span{font-size:11px;color:var(--sub)}
 .fbtn2{border:0;border-radius:9px;background:#eef3ff;color:#2563eb;font-size:12px;font-weight:700;padding:7px 9px;cursor:pointer;flex:none;font-family:inherit}
 .fbtn2.imp{background:#fff3d9;color:#b07a10}
+.lvbar2{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+.lvbar2 .synced{flex:1;min-width:120px;font-size:12px;color:#18a957;font-weight:700}
+.lva.warn{width:auto;margin-top:0;padding:8px 12px;background:#f2f5fa;color:#7a8699}
+.fbtn2.imp.on{background:#e6f7ee;color:#18a957}
 /* 曲库管理 */
 .libbar{display:flex;gap:8px;margin-bottom:10px}
 .libbar input{flex:1;min-width:0;border:0;outline:0;background:#f4f7fb;border-radius:11px;padding:10px 12px;font-size:13px;font-family:inherit;color:var(--txt)}
@@ -287,23 +291,39 @@ async function openChart(id){
 
 /* ---------- 歌曲（右栏） ---------- */
 let favTab='songs';
+/* 同步状态：hh-fnos-sync = { fav:{guid,name,at}, charts:{'src:id':{guid,name,at}} } */
+function getSync(){ try{ return JSON.parse(localStorage.getItem('hh-fnos-sync')||'{}')||{}; }catch(e){ return {}; } }
+function setSync(o){ try{ localStorage.setItem('hh-fnos-sync', JSON.stringify(o||{})); }catch(e){} }
+function syncFav(){ return getSync().fav || null; }
+function syncCharts(){ return getSync().charts || {}; }
 function likedHeadHtml(){
+  const sf=syncFav();
+  let extra='';
+  if(favTab==='songs'){
+    extra = sf
+      ? `<div class="lvbar2"><span class="synced">✓ 已同步到飞牛歌单「${esc(sf.name||'我的收藏')}」</span><button class="lva warn" id="unFnFav">取消同步</button></div>`
+      : `<button class="lva" id="toFnPlaylist">${liked.length?('⇩ 同步到飞牛（'+liked.length+' 首）'):'还没有收藏歌曲，点歌曲右边爱心'}</button>`;
+  }
   return `<div class="lvbar">
     <div class="lvtabs">
       <button data-lv="songs" class="${favTab==='songs'?'on':''}">收藏歌曲 ${liked.length}</button>
       <button data-lv="charts" class="${favTab==='charts'?'on':''}">收藏榜单 ${favCharts.length}</button>
+      <button data-lv="fn" class="${favTab==='fn'?'on':''}">飞牛歌单</button>
     </div>
-    ${favTab==='songs'?`<button class="lva" id="toFnPlaylist">${liked.length?('把收藏的 '+liked.length+' 首变成飞牛歌单'):'还没有收藏歌曲，点歌曲右边爱心'}</button>`:''}
+    ${extra}
   </div>`;
 }
 function renderFavCharts(){
   let body='';
   if(!favCharts.length) body='<div class="empty">还没有收藏的榜单<br>在榜单页点 ★ 收藏</div>';
-  else body=favCharts.map((c,i)=>`<div class="favrow">
+  else body=favCharts.map((c,i)=>{
+    const sc=syncCharts()[c.source+':'+c.id];
+    return `<div class="favrow">
       <div class="fi" data-chart="${i}"><b>${esc(c.name)}</b><span>${esc(SRC_NAMES[c.source]||c.source||'')}${typeof c.count==='number'?(' · '+c.count+' 首'):''}</span></div>
       <button class="fbtn2" data-fplay="${i}">▶ 播放</button>
-      <button class="fbtn2 imp" data-fimp="${i}">⇩ 飞牛</button>
-    </div>`).join('');
+      ${sc?`<button class="fbtn2 imp on" data-fnun="${i}">✓ 已同步</button>`:`<button class="fbtn2 imp" data-fimp="${i}">⇩ 飞牛</button>`}
+    </div>`;
+  }).join('');
   $('songsList').innerHTML = likedHeadHtml() + body;
   /* 没缓存的榜单：后台查一次歌曲数并回填 */
   favCharts.forEach((c,i)=>{
@@ -319,6 +339,7 @@ function renderFavCharts(){
 }
 function renderSongs(){
   if(likedMode && favTab==='charts'){ renderFavCharts(); return; }
+  if(likedMode && favTab==='fn'){ renderFnPlaylists(); return; }
   const pre = likedMode ? likedHeadHtml() : '';
   if(!curList.length){ $('songsList').innerHTML=pre+'<div class="empty">暂无歌曲</div>'; return; }
   $('songsList').innerHTML = pre + curList.map((t,i)=>{
@@ -377,6 +398,7 @@ async function playIndex(i){
   if(!playList.length) return;
   curIdx=(i+playList.length)%playList.length;
   const s=playList[curIdx];
+  if(s.source==='nas' && s.key){ curSong=s; audio.src='/api/music/nas/stream?key='+encodeURIComponent(s.key); try{ await audio.play(); }catch(e){} return; }
   const params=new URLSearchParams({source:s.source||'wy',songmid:s.songmid,name:s.name||'',singer:s.singer||'',interval:s.interval||'',album:s.albumName||'',hash:s.hash||'',strmedia:s.strMediaMid||''});
   toast('正在获取播放链接…');
   try{
@@ -414,6 +436,14 @@ $('songsCol').addEventListener('click',e=>{
   }
   const tp=e.target.closest('#toFnPlaylist');
   if(tp){ makeFavPlaylist(); return; }
+  const unf=e.target.closest('#unFnFav');
+  if(unf){ cancelFavSync(); return; }
+  const fnun=e.target.closest('[data-fnun]');
+  if(fnun){ cancelChartSync(Number(fnun.dataset.fnun)); return; }
+  const fnpl=e.target.closest('[data-fnplay]');
+  if(fnpl){ playFnPlaylist(Number(fnpl.dataset.fnplay)); return; }
+  const fnopen=e.target.closest('[data-fnopen]');
+  if(fnopen){ playFnPlaylist(Number(fnopen.dataset.fnopen)); return; }
   const lk=e.target.closest('.lk');
   if(lk){ e.stopPropagation(); toggleLike(curList[Number(lk.dataset.lk)]); return; }
   const row=e.target.closest('.srow');
@@ -484,7 +514,7 @@ function openSet(){
     <div class="frow"><label>飞牛账号</label><input id="setUser" placeholder="飞牛音乐账号（可选）" value="${esc(fUser)}"><button class="fbtn2" id="setLogin" style="padding:9px 10px">${fUser?'重新验证':'验证登录'}</button></div>
     ${fUser?`<div class="frow" style="margin-top:-2px"><label></label><span class="logstate" style="flex:1;font-size:12.5px;color:#18a957;font-weight:600">已登录：${esc(fUser)}</span><button class="fbtn2" id="setLogout" style="padding:8px 10px">退出登录</button></div>`:''}
     <div class="swrow"><span>收藏时同时下载到飞牛音乐</span><label class="switch"><input type="checkbox" id="setAuto" ${fAuto?'checked':''}><i></i></label></div>
-    <div class="tip">开关点一下立即生效并存好：打开后，点爱心收藏时会在后台把这首歌下载进 NAS 曲库；没成功的歌会在下次打开 App 时自动补下载。曲库管理/导入飞牛歌单需要先登录飞牛账号。</div>`;
+    <div class="tip">开关点一下立即生效并存好：打开后，点爱心收藏时会在后台把这首歌下载进 NAS 曲库；没成功的歌会在下次打开 App 时自动补下载。<br>登录飞牛账号后：我的收藏可「⇩ 同步到飞牛」变成飞牛歌单（本地会显示「✓ 已同步」，点「取消同步」会删掉飞牛那个歌单，曲库文件不删）；收藏的榜单同理；「飞牛歌单」页签可直接播放飞牛上的歌单。</div>`;
   $('setLogin').onclick=async()=>{
     const nm=$('setUser').value.trim();
     if(!nm){ toast('请输入飞牛音乐账号'); return; }
@@ -559,13 +589,29 @@ async function nasFlushPending(){
 async function makeFavPlaylist(){
   if(!liked.length){ toast('收藏是空的'); return; }
   if(!needFnos()) return;
-  const btn=$('toFnPlaylist'); if(btn){ btn.disabled=true; btn.textContent='正在导入飞牛歌单…'; }
+  const btn=$('toFnPlaylist'); if(btn){ btn.disabled=true; btn.textContent='正在同步到飞牛…'; }
   try{
     const r=await fetch('/api/music/nas/playlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:fUser, name:'我的收藏', items:liked})}).then(r=>r.json());
     if(!r.ok) throw new Error(r.error||'失败');
-    toast('飞牛歌单「'+r.playlistName+'」：新增 '+r.added+' 首，已有 '+r.existing+' 首，下载中 '+r.downloading+' 首');
-  }catch(e){ toast('转歌单失败：'+(e.message||'')); }
-  finally{ const b=$('toFnPlaylist'); if(b){ b.disabled=false; b.textContent='把收藏的 '+liked.length+' 首变成飞牛歌单'; } }
+    const st=getSync(); st.fav={guid:r.playlistGuid||'', name:r.playlistName||'我的收藏', at:Date.now()}; setSync(st);
+    toast('已同步飞牛歌单「'+r.playlistName+'」：新增 '+r.added+' 首，已有 '+r.existing+' 首，下载中 '+r.downloading+' 首');
+    renderSongs();
+  }catch(e){ toast('同步失败：'+(e.message||'')); }
+  finally{ const b=$('toFnPlaylist'); if(b){ b.disabled=false; b.textContent='⇩ 同步到飞牛（'+liked.length+' 首）'; } }
+}
+async function deleteFnPlaylist(guid, name){
+  const r=await fetch('/api/music/nas/playlist/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:fUser, guid})}).then(r=>r.json());
+  if(!r.ok) throw new Error(r.error||'失败');
+  return r;
+}
+async function cancelFavSync(){
+  const sf=syncFav(); if(!sf) return;
+  if(!confirm('取消同步会删除飞牛歌单「'+(sf.name||'我的收藏')+'」（曲库里的歌曲文件不删），确定？')) return;
+  try{
+    if(sf.guid) await deleteFnPlaylist(sf.guid, sf.name);
+    const st=getSync(); delete st.fav; setSync(st);
+    toast('已取消同步，飞牛歌单已删除'); renderSongs();
+  }catch(e){ toast('取消失败：'+(e.message||'')); }
 }
 
 /* 收藏的榜单 → 直接播放 */
@@ -597,8 +643,57 @@ async function importFavChart(i){
     toast('正在导入 '+list.length+' 首到飞牛歌单「'+plName+'」…');
     const p=await fetch('/api/music/nas/playlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:fUser, name:plName, items:list})}).then(r=>r.json());
     if(!p.ok) throw new Error(p.error||'导入失败');
-    toast('飞牛歌单「'+p.playlistName+'」：新增 '+p.added+' 首，已有 '+p.existing+' 首，下载中 '+p.downloading+' 首');
+    const st=getSync(); st.charts=st.charts||{}; st.charts[c.source+':'+c.id]={guid:p.playlistGuid||'', name:p.playlistName||plName, at:Date.now()}; setSync(st);
+    toast('已同步飞牛歌单「'+p.playlistName+'」：新增 '+p.added+' 首，已有 '+p.existing+' 首，下载中 '+p.downloading+' 首');
+    if(likedMode && favTab==='charts') renderFavCharts();
   }catch(e){ toast('导入失败：'+(e.message||'')); }
+}
+
+async function cancelChartSync(i){
+  const c=favCharts[i]; if(!c) return;
+  const key=c.source+':'+c.id;
+  const sc=syncCharts()[key]; if(!sc) return;
+  if(!confirm('取消同步会删除飞牛歌单「'+(sc.name||c.name)+'」（曲库里的歌曲文件不删），确定？')) return;
+  try{
+    if(sc.guid) await deleteFnPlaylist(sc.guid, sc.name);
+    const st=getSync(); if(st.charts) delete st.charts[key]; setSync(st);
+    toast('已取消同步，飞牛歌单已删除');
+    if(likedMode && favTab==='charts') renderFavCharts();
+  }catch(e){ toast('取消失败：'+(e.message||'')); }
+}
+
+/* ---------- 飞牛歌单（列出来直接播放） ---------- */
+let fnPls=[];
+async function renderFnPlaylists(){
+  if(!fUser){ $('songsList').innerHTML=likedHeadHtml()+'<div class="empty">先到音乐设置里登录飞牛账号</div>'; return; }
+  $('songsList').innerHTML=likedHeadHtml()+'<div class="empty">加载飞牛歌单…</div>';
+  try{
+    const r=await fetch('/api/music/nas/playlists?username='+encodeURIComponent(fUser)).then(r=>r.json());
+    if(!r.ok) throw new Error(r.error||'加载失败');
+    fnPls=r.items||[];
+    if(!fnPls.length){ $('songsList').innerHTML=likedHeadHtml()+'<div class="empty">飞牛上还没有歌单</div>'; return; }
+    $('songsList').innerHTML=likedHeadHtml()+fnPls.map((p,i)=>`<div class="favrow">
+        <div class="fi" data-fnopen="${i}"><b>${esc(p.name)}</b><span>${typeof p.count==='number'?(p.count+' 首'):''}</span></div>
+        <button class="fbtn2" data-fnplay="${i}">▶ 播放</button>
+      </div>`).join('');
+  }catch(e){
+    $('songsList').innerHTML=likedHeadHtml()+'<div class="empty">加载失败：'+esc(e.message)+'</div>';
+  }
+}
+async function playFnPlaylist(i){
+  const p=fnPls[i]; if(!p) return;
+  toast('正在读取飞牛歌单…');
+  try{
+    const r=await fetch('/api/music/nas/playlist-tracks?username='+encodeURIComponent(fUser)+'&guid='+encodeURIComponent(p.guid)).then(r=>r.json());
+    if(!r.ok) throw new Error(r.error||'读取失败');
+    const all=r.items||[];
+    const items=all.filter(x=>x.key).map(x=>({ source:'nas', songmid:'nas:'+x.key, name:x.name, singer:x.singer||'', key:x.key, interval:x.seconds?fmt(x.seconds):'' }));
+    if(!items.length) throw new Error('这个歌单里没有能播的本地曲目');
+    hideToast();
+    const miss=all.length-items.length;
+    toast('播放飞牛歌单：'+p.name+(miss?('（'+miss+' 首曲库没找到，已跳过）'):''));
+    playQueue(items,0);
+  }catch(e){ toast('播放失败：'+(e.message||'')); }
 }
 
 /* ---------- 曲库管理（列出 / 删除保护 / 一键去重） ---------- */

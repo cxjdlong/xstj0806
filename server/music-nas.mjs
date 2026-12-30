@@ -463,3 +463,90 @@ export async function nasLibraryDedup(username = '') {
   }
   return { ok: true, removed: removed.length, skipped }
 }
+
+/** 飞牛音乐的歌单列表（带曲目数，detail 里拿不到就用列表给的） */
+export async function nasPlaylists(username) {
+  const na = needLogin(username); if (na) return na
+  const tok = userToken(String(username || '').trim())
+  try {
+    const pls = await fnosPlaylists(tok)
+    const items = []
+    for (const p of (pls || [])) {
+      const guid = String(p.guid || '')
+      if (!guid || guid.startsWith('online:')) continue
+      let count = (typeof p.trackCount === 'number') ? p.trackCount : (typeof p.track_count === 'number' ? p.track_count : null)
+      if (count == null) {
+        try { const d = await fnosReq('GET', '/playlist/detail?guid=' + encodeURIComponent(guid), null, tok); count = d && d.trackCount } catch (e) {}
+      }
+      items.push({ guid, name: String(p.name || '未命名'), count })
+    }
+    return { ok: true, items }
+  } catch (e) {
+    return { ok: false, error: '读取飞牛歌单失败：' + (e.message || e) }
+  }
+}
+
+/** 某个飞牛歌单里的曲目（带上本地曲库文件 key，能直接播） */
+export async function nasPlaylistTracks(username, guid) {
+  const na = needLogin(username); if (na) return na
+  const tok = userToken(String(username || '').trim())
+  const g = String(guid || '').trim()
+  if (!g) return { ok: false, error: '缺少歌单 guid' }
+  try {
+    const raw = await fnosPlaylistTracks(tok, g)
+    const lib = scanLibrary(false)
+    const byTitle = new Map()
+    const put = (k, it) => { if (k && !byTitle.has(k)) byTitle.set(k, it) }
+    for (const it of lib) {
+      put(normStrict(it.title), it)
+      put(normStrict(it.title + (it.artist || '')), it)
+      /* 文件名常写成「歌名 - 歌手」：两种拼法都建索引，按歌名也能命中 */
+      const i = it.title.lastIndexOf(' - ')
+      if (i > 0) { put(normStrict(it.title.slice(0, i)), it); put(normStrict(it.title.slice(i + 3) + it.title.slice(0, i)), it) }
+    }
+    const items = (raw || []).map(t => {
+      const title = String(t.title || '')
+      const artists = (t.artists || []).map(a => a.name || '').join('、')
+      const ti = title.lastIndexOf(' - ')
+      const baseTitle = ti > 0 ? title.slice(0, ti) : title
+      const hit = byTitle.get(normStrict(title)) || byTitle.get(normStrict(title + artists))
+        || byTitle.get(normStrict(baseTitle)) || byTitle.get(normStrict(baseTitle + artists)) || null
+      return {
+        name: title,
+        singer: artists,
+        key: hit ? hit.key : '',
+        seconds: Math.round((t.duration || 0) / 1000),
+        guid: t.guid || '',
+      }
+    })
+    return { ok: true, total: items.length, items, playable: items.filter(x => x.key).length }
+  } catch (e) {
+    return { ok: false, error: '读取飞牛歌单曲目失败：' + (e.message || e) }
+  }
+}
+
+/** 删除飞牛音乐里的歌单（取消同步用；不动曲库文件） */
+export async function nasPlaylistDelete(username, guid) {
+  const na = needLogin(username); if (na) return na
+  const tok = userToken(String(username || '').trim())
+  const g = String(guid || '').trim()
+  if (!g) return { ok: false, error: '缺少歌单 guid' }
+  try {
+    await fnosReq('POST', '/playlist/delete', { guid: g }, tok)
+    return { ok: true, guid: g }
+  } catch (e) {
+    return { ok: false, error: '删除飞牛歌单失败：' + (e.message || e) }
+  }
+}
+
+/** 曲库文件安全路径（key -> 绝对路径） */
+export function nasResolveKey(key) {
+  const rel = String(key || '').trim()
+  if (!rel || rel.includes('..') || rel.startsWith('/')) throw new Error('非法路径')
+  const full = path.resolve(MUSIC_DIR, rel)
+  if (!full.startsWith(path.resolve(MUSIC_DIR) + path.sep)) throw new Error('非法路径')
+  if (!fs.existsSync(full)) throw new Error('文件不存在')
+  return full
+}
+
+export const NAS_MUSIC_DIR = MUSIC_DIR

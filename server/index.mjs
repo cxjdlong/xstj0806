@@ -7,7 +7,7 @@ import { searchWy, getCharts, getChart, getLyric, CHART_SOURCES } from './music.
 import { getLx } from './lx.mjs'
 import { getNas } from './nas.mjs'
 import { getWeather } from './weather.mjs'
-import { nasImport, nasPlaylist, nasTasks, nasLibrary, nasLibraryDelete, nasLibraryDups, nasLibraryDedup, nasLogin } from './music-nas.mjs'
+import { nasImport, nasPlaylist, nasTasks, nasLibrary, nasLibraryDelete, nasLibraryDups, nasLibraryDedup, nasLogin, nasPlaylists, nasPlaylistTracks, nasPlaylistDelete, nasResolveKey } from './music-nas.mjs'
 
 const DRAMA_BASE = process.env.DRAMA_BASE || 'http://192.168.10.10:19131'
 
@@ -157,6 +157,45 @@ async function handleApi(req, res, url) {
       let j = {}
       try { j = JSON.parse((await readBody(req)) || '{}') } catch (e) {}
       return sendJson(res, 200, await nasLibraryDedup(j.username || ''))
+    }
+    /* 飞牛歌单：列表 / 曲目 / 删除（取消同步） */
+    if (p === '/api/music/nas/playlists') {
+      return sendJson(res, 200, await nasPlaylists(url.searchParams.get('username') || ''))
+    }
+    if (p === '/api/music/nas/playlist-tracks') {
+      return sendJson(res, 200, await nasPlaylistTracks(url.searchParams.get('username') || '', url.searchParams.get('guid') || ''))
+    }
+    if (p === '/api/music/nas/playlist/delete' && req.method === 'POST') {
+      let j = {}
+      try { j = JSON.parse((await readBody(req)) || '{}') } catch (e) { return sendJson(res, 400, { ok: false, error: '参数错误' }) }
+      return sendJson(res, 200, await nasPlaylistDelete(j.username || '', j.guid || ''))
+    }
+    /* 曲库文件流（支持 Range，供飞牛歌单/本地曲库直接播放） */
+    if (p === '/api/music/nas/stream') {
+      let full
+      try { full = nasResolveKey(url.searchParams.get('key') || '') } catch (e) { return sendJson(res, 404, { ok: false, error: (e && e.message) || '文件不存在' }) }
+      const st = fs.statSync(full)
+      const ext = path.extname(full).toLowerCase()
+      const ct = MIME[ext] || 'audio/mpeg'
+      const range = req.headers.range
+      if (range) {
+        const m = /bytes=([0-9]*)-([0-9]*)/.exec(range) || []
+        let start = m[1] ? parseInt(m[1], 10) : 0
+        let end = m[2] ? parseInt(m[2], 10) : st.size - 1
+        if (isNaN(start) || start < 0) start = 0
+        if (isNaN(end) || end >= st.size) end = st.size - 1
+        if (start > end) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); return res.end() }
+        res.writeHead(206, {
+          'Content-Type': ct,
+          'Content-Length': end - start + 1,
+          'Content-Range': `bytes ${start}-${end}/${st.size}`,
+          'Accept-Ranges': 'bytes',
+          'Cache-Control': 'no-store',
+        })
+        return fs.createReadStream(full, { start, end }).pipe(res)
+      }
+      res.writeHead(200, { 'Content-Type': ct, 'Content-Length': st.size, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' })
+      return fs.createReadStream(full).pipe(res)
     }
     if (p === '/api/music/nas/tasks') {
       const out = await nasTasks(url.searchParams.get('username') || '')
