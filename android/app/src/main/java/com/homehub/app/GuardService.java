@@ -42,8 +42,16 @@ public class GuardService extends Service {
         } catch (Exception e) { }
     }
 
+    private long lastTickAt = 0;
+
     private final Runnable tick = new Runnable() {
         public void run() {
+            long nowMs = System.currentTimeMillis();
+            if (lastTickAt > 0 && nowMs - lastTickAt > 15000) {
+                /* 心跳断档 = 系统把进程冻结/挂起了（魅族后台管理没放行时会这样），到点就不会响 */
+                Diag.write(GuardService.this, "guard", "heartbeat gap " + ((nowMs - lastTickAt) / 1000) + "s (被系统冻结)");
+            }
+            lastTickAt = nowMs;
             holdWake();
             try { checkDue(); } catch (Exception e) { }
             try {
