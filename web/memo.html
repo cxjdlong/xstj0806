@@ -90,6 +90,7 @@ textarea.content{width:100%;min-height:110px;border:0;outline:0;background:#f4f7
 <div class="phone" id="phone">
   <div class="topbar">
     <h1>备忘录</h1>
+    <button class="tbtn" id="btnRing" aria-label="试响闹钟">🔔</button>
     <button class="tbtn" id="btnAdd" aria-label="新建备忘">＋</button>
   </div>
 
@@ -144,7 +145,7 @@ function floorMin(ts){ return Math.floor((Number(ts)||0)/MIN_MS)*MIN_MS; }
 function alog(ev, extra){
   try{
     const N=window.HomeHubNative;
-    const body=Object.assign({ev, bridge:!!(N&&N.setAlarms), vis:document.visibilityState, t:Date.now()}, extra||{});
+    const body=Object.assign({ev, bridge:!!(N&&N.setAlarms), mth:(N?Object.keys(N).join(','):''), vis:document.visibilityState, t:Date.now()}, extra||{});
     fetch('/api/hh/alarm-log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),keepalive:true}).catch(()=>{});
   }catch(e){}
 }
@@ -228,6 +229,7 @@ function openEdit(m){
 }
 
 $('btnAdd').onclick=()=>openEdit(null);
+if($('btnRing')) $('btnRing').onclick=()=>ringTest();
 $('list').addEventListener('click',e=>{
   const del=e.target.closest('.mdel');
   if(del){
@@ -327,8 +329,10 @@ function beep(){
 }
 function ringTest(){
   const N=window.HomeHubNative;
-  if(N && typeof N.ringTest==='function'){ N.ringTest(); alog('ringTest',{}); toast('已开始试响，可立刻锁屏/切后台验证'); }
-  else { beep(); toast('浏览器里只能页面打开时响，装 App 才能后台/锁屏响'); }
+  const has = !!(N && typeof N.ringTest==='function');
+  alog('ringTest-click',{hasNativeRing:has});
+  if(has){ N.ringTest(); toast('已开始试响，可立刻锁屏/切后台验证'); }
+  else { beep(); toast('没有原生试响接口（App 版本旧）→ 只在前台响'); }
 }
 function checkDue(){
   const now=Date.now(); let changed=false;
