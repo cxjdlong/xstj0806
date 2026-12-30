@@ -809,11 +809,12 @@ function pageSwipeBack(){
       const tint='rgb('+Math.round(a[0]*(1-k)+255*k)+','+Math.round(a[1]*(1-k)+255*k)+','+Math.round(a[2]*(1-k)+255*k)+')';
       st.textContent=':root{--card:'+tint+'!important}'
         +'.phone{background:'+c+'!important}'
-        +'.card,.memo,.srow,.sheet,.sheet .sh-b{background:var(--card)!important}'
+        +'.card,.memo,.srow,.sheet,.sheet .sh-b,.search,.qp,.lhead,.tabbar,.tbtn{background:var(--card)!important}'
+        +'.qp.on{background:#e8f1ff!important}'
         +'.srow.playing{background:#f5f9ff!important}';
     } else if(b.type==='image'){
       st.textContent='.phone{background:#fff url("'+b.v+'") center/cover no-repeat!important}'
-        +'.card,.memo,.srow,.sheet{background:rgba(255,255,255,.84)!important}';
+        +'.card,.memo,.srow,.sheet,.search,.qp,.lhead,.tabbar,.tbtn{background:rgba(255,255,255,.84)!important}';
     }
   }
   applyTheme();

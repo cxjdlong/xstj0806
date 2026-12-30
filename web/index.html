@@ -21,8 +21,11 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   padding:14px 12px 0;border:1px solid rgba(28,52,97,.05)}
 .bg{position:absolute;inset:0;z-index:0;background:#fff;background-size:cover;background-position:center;transition:background-color .25s}
 .topbar{display:flex;align-items:center;gap:8px;padding:4px 4px 12px;position:relative;z-index:10;flex:none;
-  background:linear-gradient(180deg,rgba(255,255,255,.96) 70%,rgba(255,255,255,.80));backdrop-filter:blur(10px);border-radius:16px}
-.topbar h1{margin:0;font-size:21px;font-weight:700;letter-spacing:.5px;margin-right:auto}
+  background:linear-gradient(180deg,rgba(255,255,255,.96) 70%,rgba(255,255,255,.80));backdrop-filter:blur(10px);border-radius:16px;margin-bottom:10px}
+.topbar h1{margin:0;font-size:21px;font-weight:700;letter-spacing:.5px;margin-right:auto;display:flex;align-items:baseline;gap:6px;min-width:0}
+.topbar .btip{font-size:10.5px;font-weight:600;color:#9aa6b8;letter-spacing:0;background:#f2f5fa;border-radius:999px;padding:2px 7px;flex:none}
+.topbar #brandName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:56vw}
+.topbar #brandName input{font:inherit;color:inherit;letter-spacing:inherit;border:0;outline:0;background:#eef3fb;border-radius:8px;padding:2px 6px;width:150px;max-width:56vw}
 .topbar .btn{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;
   background:#fff;box-shadow:var(--shadow);color:#3d4759;cursor:pointer;border:0}
 .topbar .btn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -196,7 +199,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   <div class="bg" id="bg"></div>
 
   <div class="topbar">
-    <h1>homeHub</h1>
+    <h1 class="brand" id="brand"><span id="brandName">乐享生活</span><span class="btip" id="brandTip">点击修改名字</span></h1>
     <button class="btn" id="panelBtn" aria-label="背景底色"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H13a2 2 0 0 1-2-2 2 2 0 0 1 2-2h3a5 5 5 0 0 0 5-5 4 4 0 0 0-9-4z"/><circle cx="7.5" cy="11" r="1" fill="currentColor" stroke="none"/><circle cx="10" cy="7.5" r="1" fill="currentColor" stroke="none"/><circle cx="14.5" cy="7" r="1" fill="currentColor" stroke="none"/></svg></button>
     <button class="btn" id="refreshBtn" aria-label="刷新"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg></button>
   </div>
@@ -648,6 +651,33 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     };
   }catch(e){}
   window.addEventListener('focus',()=>{ loadLedger(); loadPlay(); loadMemos(); });
+
+  /* ---------- 顶部称呼：默认「乐享生活」，点击可改（只改称呼，不改 App 名） ---------- */
+  const BKEY='hh-appname';
+  function applyBrand(){
+    const v=(localStorage.getItem(BKEY)||'').trim();
+    document.getElementById('brandName').textContent = v || '乐享生活';
+    document.getElementById('brandTip').style.display = v ? 'none' : '';
+    document.title = (v||'乐享生活');
+  }
+  applyBrand();
+  document.getElementById('brand').addEventListener('click',()=>{
+    if(document.querySelector('#brand input')) return;
+    const span=document.getElementById('brandName');
+    const cur=span.textContent;
+    span.innerHTML='<input id="brandInput" maxlength="12" value="'+cur.replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'">';
+    const inp=document.getElementById('brandInput');
+    inp.focus(); try{ inp.select(); }catch(e){}
+    let done=false;
+    const finish=()=>{ if(done) return; done=true; const v=inp.value.trim();
+      if(v) localStorage.setItem(BKEY,v); else localStorage.removeItem(BKEY);
+      applyBrand(); };
+    inp.addEventListener('blur',finish);
+    inp.addEventListener('change',finish);
+    inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); finish(); } });
+    inp.addEventListener('click',e=>e.stopPropagation());
+    setTimeout(()=>{ document.addEventListener('pointerdown',function h(ev){ if(ev.target===inp) return; document.removeEventListener('pointerdown',h); finish(); }); }, 50);
+  });
 
   /* ---------- 天气（最近 3 天） ---------- */
   fetch('/api/weather').then(r=>r.json()).then(w=>{
