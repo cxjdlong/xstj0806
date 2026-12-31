@@ -33,7 +33,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .topbar .btn.on{color:var(--accent2);background:var(--accent-soft)}
 /* 顶栏居中的年月日日期 */
 .topbar{position:relative}
-.topbar .topdate{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:11px;font-weight:700;color:#8b96a8;letter-spacing:.2px;white-space:nowrap;pointer-events:none}
+.topbar .topdate{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:12.5px;font-weight:700;color:#6f7c90;letter-spacing:.2px;white-space:nowrap;pointer-events:none}
 .canvas-wrap{flex:1;overflow-y:auto;overflow-x:hidden;position:relative;z-index:1;padding-bottom:96px;scrollbar-width:none}
 .canvas-wrap::-webkit-scrollbar{display:none}
 .canvas{display:grid;grid-template-columns:1fr 1fr;gap:8px;grid-auto-flow:row dense;align-items:start;grid-auto-rows:min-content;user-select:none}
@@ -214,13 +214,15 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .traf .tbig b{font-size:16px;font-weight:800;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .traf .tbig span{font-size:11px;color:#8b96a8}
 .traf .tsub{font-size:10.5px;color:#9aa6b8;padding:0 2px 2px}
+.traf .tsub1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .traf .tempty{font-size:12px;color:#9aa3b2;padding:8px 2px}
 .traf .tlim{display:flex;align-items:stretch;justify-content:center;gap:8px;padding:2px 2px 4px}
 .traf .tlim .tcol{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px}
-.traf .tlim .tcol b{width:22px;height:22px;border-radius:8px;background:#e8f1ff;color:#2563eb;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.traf .tlim .tcol b{width:24px;height:24px;border-radius:8px;background:#e8f1ff;color:#2563eb;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center}
 .traf .tlim .tcol span{font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .traf .tlim .vsep{width:1px;background:#e3e9f2;margin:2px 0}
 .traf .tlim .hol{color:#d9453f;animation:blink 1.2s ease-in-out infinite}
+.traf .tholi2{font-size:11px;font-weight:700;color:#d9453f;background:#ffe9e7;border-radius:10px;padding:5px 9px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 限行卡：日期在标题行正中（绝对居中，不吃标题宽度） */
 #traffic .chead{position:relative}
 .chead .tdate{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:11px;font-weight:600;color:#93a0b4;white-space:nowrap;pointer-events:none}
@@ -958,6 +960,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       +'<i class="vsep"></i>'
       +'<div class="tcol"><b>明</b><span class="'+(holM?'hol':'')+'">'+escHtml(mLabel)+'</span></div>'
       +'</div>';
+    if(d.holiday) html+='<div class="tholi2">🎌 '+escHtml(d.holiday.text)+'</div>';
     if(ovr) html+='<div class="tspec">已手动设为「'+OVR_LABEL[ovr.type]+'」（重污染等临时管控时用）</div>';
     html+='<div class="tsub">'+d.rule.time+' · 绕城高速(G4202)以内不含绕城</div>';
     if(!trafCars.length){
@@ -972,7 +975,10 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       });
     }
     const plan=trafPlan(d);
-    html+='<div class="tsub">'+(trafCars.length? (plan.length? ('提醒已排：'+plan.map(a=>{const x=new Date(a.at);return (x.getDate()===new Date().getDate()?'今晚':'明早')+' '+String(x.getHours()).padStart(2,'0')+':'+String(x.getMinutes()).padStart(2,'0');}).join(' · ')) : '今日无待响提醒（已关闭或不限行）') : '点右上角 ··· 添加车牌')+'</div>';
+    const planTxt = plan.length
+      ? plan.map(a=>{const x=new Date(a.at);return (x.getDate()===new Date().getDate()?'今晚':'明早')+String(x.getHours()).padStart(2,'0')+':'+String(x.getMinutes()).padStart(2,'0');}).join(' ')
+      : '无提醒';
+    html+='<div class="tsub tsub1">'+(trafCars.length? ('⏰ '+planTxt) : '点右上角 ··· 添加车牌')+'</div>';
     box.innerHTML=html;
     /* 内容高度变了 → 重新等高布局（并排卡片对齐） */
     if(typeof window.__relayout==='function') try{ window.__relayout(); }catch(e){}

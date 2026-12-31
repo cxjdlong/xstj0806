@@ -89,6 +89,31 @@ async function tianqiCheck() {
   } catch (e) { return cache.tianqi }
 }
 
+/* 2027 年节假日区间（国务院办公厅通知），用于「节假日放假时间」展示，逐年维护 */
+const HOLIDAY_SPANS = [
+  { name: '元旦', start: '2027-01-01', end: '2027-01-03' },
+  { name: '春节', start: '2027-02-05', end: '2027-02-13' },
+  { name: '清明节', start: '2027-04-03', end: '2027-04-05' },
+  { name: '劳动节', start: '2027-05-01', end: '2027-05-05' },
+  { name: '端午节', start: '2027-06-09', end: '2027-06-09' },
+  { name: '中秋节', start: '2027-09-15', end: '2027-09-15' },
+  { name: '国庆节', start: '2027-10-01', end: '2027-10-07' },
+]
+function md(dstr) { const p = dstr.split('-'); return Number(p[1]) + '月' + Number(p[2]) + '日' }
+function findHolidaySpan(todayKey, tomorrowKey) {
+  for (const h of HOLIDAY_SPANS) {
+    const s = h.start.replace(/-/g, ''), e = h.end.replace(/-/g, '')
+    if ((todayKey >= s && todayKey <= e) || (tomorrowKey >= s && tomorrowKey <= e)) {
+      const days = Math.round((new Date(h.end + 'T00:00:00') - new Date(h.start + 'T00:00:00')) / 86400000) + 1
+      return {
+        name: h.name, start: s, end: e, days,
+        text: h.name + ' ' + md(h.start) + (h.start === h.end ? '' : '–' + md(h.end)) + ' 放假 ' + days + ' 天',
+      }
+    }
+  }
+  return null
+}
+
 export async function chengduTraffic() {
   const now = new Date()
   const tmr = new Date(now.getTime() + 24 * 3600 * 1000)
@@ -101,6 +126,7 @@ export async function chengduTraffic() {
     city: '成都',
     today,
     tomorrow,
+    holiday: findHolidaySpan(today.date, tomorrow.date),
     rule: {
       time: '7:30-20:00',
       area: '成都市绕城高速公路(G4202)(不含)以内所有道路',
