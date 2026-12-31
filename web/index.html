@@ -212,7 +212,14 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .traf .tbig span{font-size:11px;color:#8b96a8}
 .traf .tsub{font-size:10.5px;color:#9aa6b8;padding:0 2px 2px}
 .traf .tempty{font-size:12px;color:#9aa3b2;padding:8px 2px}
-.chead .tdate{font-size:11px;font-weight:600;color:#93a0b4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;text-align:center;min-width:0;margin:0 4px}
+.traf .tlim{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:800;flex-wrap:nowrap;white-space:nowrap;padding:1px 2px}
+.traf .tlim b{flex:none;width:20px;height:20px;border-radius:7px;background:#e8f1ff;color:#2563eb;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.traf .tlim span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.traf .tlim i{flex:none;color:#d5dce8;font-style:normal;font-weight:400;margin:0 2px}
+.traf .tlim .hol{color:#d9453f;animation:blink 1.2s ease-in-out infinite}
+/* 限行卡：日期在标题行正中（绝对居中，不吃标题宽度） */
+#traffic .chead{position:relative}
+.chead .tdate{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:11px;font-weight:600;color:#93a0b4;white-space:nowrap;pointer-events:none}
 .traf .tholi{font-size:11px;font-weight:700;color:#d9453f;background:#ffe9e7;border-radius:999px;padding:3px 9px;align-self:flex-start;animation:blink 1.2s ease-in-out infinite}
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
 .traf .tspec{font-size:11px;font-weight:700;color:#d9453f;background:#ffe9e7;border-radius:10px;padding:6px 9px}
@@ -852,7 +859,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   }
   function trafTodayStr(d){ const p=x=>String(x).padStart(2,'0'); return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate()); }
   function trafIsChengdu(){
-    const g=getGeo()||{};
+    let g={}; try{ g=getGeo()||{}; }catch(e){}   /* 天气区常量还没初始化时会 TDZ 抛错，兜住 */
     const city=(window.__wxCity||g.city||'').replace(/市$/,'');
     if(city) return /成都/.test(city);
     if(g.lat&&g.lon) return (g.lat>30.05&&g.lat<31.45&&g.lon>102.9&&g.lon<104.95);
@@ -934,9 +941,20 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     const tText = ovr ? ('临时管控：'+OVR_LABEL[ovr.type]) : (t.limited ? ('限'+t.limited.join('和')) : t.text);
     const dEl=document.getElementById('trafDate');
     if(dEl) dEl.textContent=t.date.slice(4,6)+'月'+t.date.slice(6,8)+'日 '+t.week;
-    let html='<div class="tbig"><b>'+escHtml(tText)+'</b></div>';
-    if(t.holiday) html+='<div class="tholi">🎌 节假日 · 尾号不限行</div>';
-    if(tm.holiday) html+='<div class="tholi">🎌 明天节假日 · 不限行</div>';
+    /* 今 / 明 一行显示：限行→「限4和9」，节假日→「节日不限」，周末→「周末不限」 */
+    const label=(day,lim,ov)=>{
+      if(ov) return '临时'+(ov.type==='odd'?'单号':ov.type==='even'?'双号':'不限');
+      if(day.holiday) return '节日不限';
+      if(lim && lim.length) return '限'+lim.join('和');
+      return (day.weekday>=6 ? '周末不限' : '不限行');
+    };
+    const tLab=label(t,limT,ovr), mLabel=label(tm,limM,null);
+    const holT=t.holiday&&!ovr, holM=tm.holiday;
+    let html='<div class="tlim">'
+      +'<b>今</b><span class="'+(holT?'hol':'')+'">'+escHtml(tLab)+'</span>'
+      +'<i>|</i>'
+      +'<b>明</b><span class="'+(holM?'hol':'')+'">'+escHtml(mLabel)+'</span>'
+      +'</div>';
     if(ovr) html+='<div class="tspec">已手动设为「'+OVR_LABEL[ovr.type]+'」（重污染等临时管控时用）</div>';
     html+='<div class="tsub">'+d.rule.time+' · 绕城高速(G4202)以内不含绕城</div>';
     if(!trafCars.length){
@@ -950,8 +968,6 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
             + '</div>';
       });
     }
-    const tmText = tm.limited && tm.limited.length ? ('限行 '+tm.limited.join('和')) : tm.text.replace(/^限行\s*/,'');
-    html+='<div class="trow"><b>明天 '+escHtml(tmText)+'</b><span class="tag">'+tm.week+(tm.holiday?' · 节假日':'')+'</span></div>';
     const plan=trafPlan(d);
     html+='<div class="tsub">'+(trafCars.length? (plan.length? ('提醒已排：'+plan.map(a=>{const x=new Date(a.at);return (x.getDate()===new Date().getDate()?'今晚':'明早')+' '+String(x.getHours()).padStart(2,'0')+':'+String(x.getMinutes()).padStart(2,'0');}).join(' · ')) : '今日无待响提醒（已关闭或不限行）') : '点右上角 ··· 添加车牌')+'</div>';
     box.innerHTML=html;
@@ -1004,7 +1020,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   const trafBodyEl=document.getElementById('trafBody');
   if(trafBodyEl) trafBodyEl.addEventListener('click',e=>{ if(!trafCars.length) trafSettings(); });
   window.__trafRefresh=trafRefresh;
-  trafRefresh();
+  setTimeout(trafRefresh, 300);
 
   /* ---------- NAS ---------- */
   const fmtSize=b=>{ if(!b) return '0 GB'; return (b/1024**4).toFixed(2)+' TB'; };
