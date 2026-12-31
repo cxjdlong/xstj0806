@@ -210,11 +210,17 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .traf .trow .tag{flex:none;font-size:10.5px;font-weight:700;border-radius:999px;padding:2px 7px;background:#e8f1ff;color:#2563eb}
 .traf .trow .tag.warn{background:#ffe9e7;color:#d9453f;font-size:12.5px;font-weight:800;padding:3px 10px}
 .traf .trow .tag.ok{background:#e6f7ee;color:#18a957}
+.traf .trow.car{padding:9px 10px;background:#eef4ff;box-shadow:inset 0 0 0 1px #dbe7ff}
+.traf .trow.car.hit{background:#fff0ee;box-shadow:inset 0 0 0 1px #ffc9c2}
+.traf .trow.car b{font-size:14.5px;letter-spacing:.4px;color:#16203a;display:flex;align-items:center;gap:6px;min-width:0}
+.traf .trow.car .tail{flex:none;font-style:normal;font-size:11px;font-weight:800;color:#2563eb;background:#fff;border-radius:6px;padding:1px 6px;box-shadow:inset 0 0 0 1px #cfe0ff}
+.traf .trow.car.hit .tail{color:#d9453f;box-shadow:inset 0 0 0 1px #ffc9c2}
 .traf .tbig{display:flex;align-items:baseline;gap:6px;padding:2px 2px 0}
 .traf .tbig b{font-size:16px;font-weight:800;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .traf .tbig span{font-size:11px;color:#8b96a8}
 .traf .tsub{font-size:10.5px;color:#9aa6b8;padding:0 2px 2px}
 .traf .tsub1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card.full .traf .tsub1{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.5}
 .traf .tempty{font-size:12px;color:#9aa3b2;padding:8px 2px}
 .traf .tlim{display:flex;align-items:stretch;justify-content:center;gap:8px;padding:2px 2px 4px}
 .traf .tlim .tcol{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px}
@@ -969,16 +975,20 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       trafCars.forEach(p=>{
         const tail=trafTail(p);
         const hit=limT&&tail!==null&&limT.includes(tail);
-        html+='<div class="trow"><b>'+escHtml(p||'未填车牌')+(tail!==null?('（尾号'+tail+'）'):'')+'</b>'
+        html+='<div class="trow car'+(hit?' hit':'')+'"><b>'+escHtml(p||'未填车牌')+(tail!==null?('<i class="tail">尾号'+tail+'</i>'):'')+'</b>'
             + (tail===null? '<span class="tag">车牌号有误</span>' : (hit? '<span class="tag warn">今日限行</span>' : '<span class="tag ok">今日不限</span>'))
             + '</div>';
       });
     }
     const plan=trafPlan(d);
-    const planTxt = plan.length
-      ? plan.map(a=>{const x=new Date(a.at);return (x.getDate()===new Date().getDate()?'今晚':'明早')+String(x.getHours()).padStart(2,'0')+':'+String(x.getMinutes()).padStart(2,'0');}).join(' ')
-      : '无提醒';
-    html+='<div class="tsub tsub1">'+(trafCars.length? ('⏰ '+planTxt) : '点右上角 ··· 添加车牌')+'</div>';
+    const planTxt = plan.map(a=>{const x=new Date(a.at);return (x.getDate()===new Date().getDate()?'今晚':'明早')+String(x.getHours()).padStart(2,'0')+':'+String(x.getMinutes()).padStart(2,'0');}).join(' · ');
+    const st=trafNativeState();
+    let remindTxt;
+    if(!trafCars.length) remindTxt='点右上角 ··· 添加车牌';
+    else if(plan.length) remindTxt='⏰ 提醒已排：'+planTxt;
+    else if(st.offDate===trafTodayStr(new Date())) remindTxt='🔕 今日提醒已关闭（今日内不再提醒）';
+    else remindTxt='🔕 暂无待响提醒（今日/明日不限行）';
+    html+='<div class="tsub tsub1">'+remindTxt+'</div>';
     box.innerHTML=html;
     /* 内容高度变了 → 重新等高布局（并排卡片对齐） */
     if(typeof window.__relayout==='function') try{ window.__relayout(); }catch(e){}
