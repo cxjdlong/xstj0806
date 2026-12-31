@@ -211,6 +211,12 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .traf .tbig span{font-size:11px;color:#8b96a8}
 .traf .tsub{font-size:10.5px;color:#9aa6b8;padding:0 2px 2px}
 .traf .tempty{font-size:12px;color:#9aa3b2;padding:8px 2px}
+.traf .tholi{font-size:11px;font-weight:700;color:#18a957;background:#e6f7ee;border-radius:999px;padding:3px 9px;align-self:flex-start;animation:blink 1.2s ease-in-out infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+.traf .tspec{font-size:11px;font-weight:700;color:#d9453f;background:#ffe9e7;border-radius:10px;padding:6px 9px}
+.dlgbox .dbtns{display:flex;gap:6px;margin:2px 0 10px}
+.dlgbox .dbtns button{flex:1;border:0;border-radius:10px;padding:8px 2px;font-size:11.5px;font-weight:700;background:#f2f5fa;color:#7b8798;cursor:pointer;font-family:inherit}
+.dlgbox .dbtns button.on{background:#2563eb;color:#fff}
 .dlgmask{position:fixed;inset:0;z-index:95;background:rgba(20,30,50,.35);display:flex;align-items:center;justify-content:center;padding:18px}
 .dlgbox{background:#fff;border-radius:18px;padding:16px;width:100%;max-width:320px;box-shadow:0 18px 40px rgba(24,40,80,.25)}
 .dlgbox h3{margin:0 0 10px;font-size:14px;font-weight:700}
@@ -863,10 +869,12 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     const st=trafNativeState();
     const offToday=(st.offDate===today);
     const y=now.getFullYear(), m=now.getMonth(), dd=now.getDate();
-    if(d.today.limited && d.today.limited.some(x=>tails.includes(x)) && !offToday){
+    const ovr=trafOverride(today);
+    const limT=trafLimitedOf(d.today, ovr);
+    if(limT && limT.some(x=>tails.includes(x)) && !offToday){
       const at=new Date(y,m,dd,6,30,0,0).getTime();
       if(at>now.getTime()) out.push({id:'traffic-'+today+'-day', at, kind:'traffic', tag:'day',
-        title:'今天尾号限行', body:'你的车尾号 '+tails.filter(x=>d.today.limited.includes(x)).join('/')+'，7:30-20:00 绕城内限行'});
+        title:'今天尾号限行', body:'你的车尾号 '+tails.filter(x=>limT.includes(x)).join('/')+'，7:30-20:00 绕城内限行'});
     }
     if(d.tomorrow && d.tomorrow.limited && d.tomorrow.limited.some(x=>tails.includes(x))){
       const at=new Date(y,m,dd,22,0,0,0).getTime();
@@ -879,6 +887,19 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       return hit? Object.assign({}, a, {at:hit.at}) : a;
     });
   }
+  const TRAF_OVR_KEY='hh-traffic-override';
+  function trafOverride(todayStr){
+    try{ const o=JSON.parse(localStorage.getItem(TRAF_OVR_KEY)||'null'); if(o && o.date===todayStr && o.type) return o; }catch(e){}
+    return null;
+  }
+  const OVR_LABEL={odd:'单号限行(1/3/5/7/9)', even:'双号限行(0/2/4/6/8)', none:'全天不限行'};
+  function trafLimitedOf(day, ovr){
+    if(!day) return null;
+    if(ovr && ovr.type==='odd') return [1,3,5,7,9];
+    if(ovr && ovr.type==='even') return [0,2,4,6,8];
+    if(ovr && ovr.type==='none') return [];
+    return day.limited;
+  }
   function trafRender(){
     const card=document.getElementById('traffic'); if(!card) return;
     if(!trafIsChengdu()){ card.style.display='none'; return; }
@@ -888,20 +909,27 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     if(!d||!d.ok){ box.innerHTML='<div class="tempty">限行数据加载失败</div>'; return; }
     const tails=trafCars.map(trafTail).filter(x=>x!==null);
     const t=d.today, tm=d.tomorrow;
-    let html='<div class="tbig"><b>'+escHtml(t.text)+'</b><span>'+t.date.slice(4,6)+'月'+t.date.slice(6,8)+'日 '+t.week+'</span></div>';
+    const ovr=trafOverride(t.date);
+    const limT=trafLimitedOf(t, ovr), limM=trafLimitedOf(tm, null);
+    const tText = ovr ? ('临时管控：'+OVR_LABEL[ovr.type]) : t.text;
+    let html='<div class="tbig"><b>'+escHtml(tText)+'</b><span>'+t.date.slice(4,6)+'月'+t.date.slice(6,8)+'日 '+t.week+'</span></div>';
+    if(t.holiday) html+='<div class="tholi">🎌 节假日 · 尾号不限行</div>';
+    if(tm.holiday) html+='<div class="tholi">🎌 明天节假日 · 不限行</div>';
+    if(ovr) html+='<div class="tspec">已手动设为「'+OVR_LABEL[ovr.type]+'」（重污染等临时管控时用）</div>';
     html+='<div class="tsub">'+d.rule.time+' · 绕城高速(G4202)以内不含绕城</div>';
     if(!trafCars.length){
       html+='<div class="trow"><b>还没添加车辆</b><span class="tag">去设置</span></div>';
     }else{
       trafCars.forEach(p=>{
         const tail=trafTail(p);
-        const hit=t.limited&&tail!==null&&t.limited.includes(tail);
+        const hit=limT&&tail!==null&&limT.includes(tail);
         html+='<div class="trow"><b>'+escHtml(p||'未填车牌')+(tail!==null?('（尾号'+tail+'）'):'')+'</b>'
             + (tail===null? '<span class="tag">车牌号有误</span>' : (hit? '<span class="tag warn">今日限行</span>' : '<span class="tag ok">今日不限</span>'))
             + '</div>';
       });
     }
-    html+='<div class="trow"><b>明天 '+escHtml(tm.text)+'</b><span class="tag">'+tm.week+'</span></div>';
+    const tmText = tm.limited && tm.limited.length ? ('限行 '+tm.limited.join('和')) : tm.text.replace(/^限行\s*/,'');
+    html+='<div class="trow"><b>明天 '+escHtml(tmText)+'</b><span class="tag">'+tm.week+(tm.holiday?' · 节假日':'')+'</span></div>';
     const plan=trafPlan(d);
     html+='<div class="tsub">'+(trafCars.length? (plan.length? ('提醒已排：'+plan.map(a=>{const x=new Date(a.at);return (x.getDate()===new Date().getDate()?'今晚':'明早')+' '+String(x.getHours()).padStart(2,'0')+':'+String(x.getMinutes()).padStart(2,'0');}).join(' · ')) : '今日无待响提醒（已关闭或不限行）') : '点右上角 ··· 添加车牌')+'</div>';
     box.innerHTML=html;
@@ -922,8 +950,17 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       +'<input id="tfCar1" placeholder="车牌 1（如 川A12345）" value="'+escHtml(trafCars[0]||'')+'">'
       +'<input id="tfCar2" placeholder="车牌 2（可选，如 川A9K678）" value="'+escHtml(trafCars[1]||'')+'">'
       +'<div class="dnote">自动取车牌最后一位数字作为尾号；最多两辆车。提醒：限行日前一晚 22:00 预告 + 当日 6:30（7:30 限行前一小时）；响铃界面可选「关闭」或「1小时后再提醒」，当日关闭后今天不再提醒。</div>'
+      +'<div class="dnote" style="margin-bottom:4px">今日临时管控（重污染预警等改规则时手动切）：</div>'
+      +'<div class="dbtns" id="tfOvr">'
+      +'<button data-o="" class="">正常</button><button data-o="odd" class="">单号</button><button data-o="even" class="">双号</button><button data-o="none" class="">不限行</button>'
+      +'</div>'
       +'<div class="drow"><button id="tfCancel" style="background:#f2f5fa;color:#6b7688">取消</button><button id="tfSave" style="background:#2563eb;color:#fff">保存</button></div></div>';
     document.querySelector('.phone').appendChild(box);
+    let ovrPick='';
+    try{ const o=JSON.parse(localStorage.getItem(TRAF_OVR_KEY)||'null'); if(o && o.type) ovrPick=o.type; }catch(e){}
+    const paintOvr=()=>box.querySelectorAll('#tfOvr button').forEach(b=>b.classList.toggle('on', b.dataset.o===ovrPick));
+    paintOvr();
+    box.querySelectorAll('#tfOvr button').forEach(b=>{ b.onclick=()=>{ ovrPick=b.dataset.o; paintOvr(); }; });
     box.querySelector('#tfCancel').onclick=()=>box.remove();
     box.addEventListener('click',e=>{ if(e.target===box) box.remove(); });
     box.querySelector('#tfSave').onclick=()=>{
@@ -931,6 +968,10 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       const b=box.querySelector('#tfCar2').value.trim().toUpperCase();
       trafCars=[a,b].filter(Boolean).slice(0,2);
       try{ localStorage.setItem(TRAF_CARS_KEY, JSON.stringify(trafCars)); }catch(e){}
+      try{
+        if(ovrPick){ const d0=new Date(); localStorage.setItem(TRAF_OVR_KEY, JSON.stringify({date:trafTodayStr(d0), type:ovrPick})); }
+        else localStorage.removeItem(TRAF_OVR_KEY);
+      }catch(e){}
       box.remove(); trafRender(); if(trafData) trafPushAlarms(trafPlan(trafData));
     };
   }
