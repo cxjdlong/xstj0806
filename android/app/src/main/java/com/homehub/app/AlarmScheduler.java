@@ -19,6 +19,41 @@ public final class AlarmScheduler {
 
     private AlarmScheduler() { }
 
+    /** 改某条闹钟的时间（贪睡）+1 小时/自定义分钟；返回是否找到 */
+    public static boolean snooze(Context ctx, String id, int minutes) {
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            String json = sp.getString(KEY_JSON, "[]");
+            org.json.JSONArray arr = new org.json.JSONArray(json == null || json.isEmpty() ? "[]" : json);
+            boolean hit = false;
+            for (int k = 0; k < arr.length(); k++) {
+                org.json.JSONObject o = arr.getJSONObject(k);
+                if (id != null && id.equals(o.optString("id"))) {
+                    o.put("at", System.currentTimeMillis() + minutes * 60000L);
+                    hit = true;
+                }
+            }
+            if (hit) scheduleAll(ctx, arr.toString());
+            return hit;
+        } catch (Exception e) { return false; }
+    }
+
+    /** 从待响列表里删掉一条（用户点关闭） */
+    public static void removeOne(Context ctx, String id) {
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            String json = sp.getString(KEY_JSON, "[]");
+            org.json.JSONArray arr = new org.json.JSONArray(json == null || json.isEmpty() ? "[]" : json);
+            org.json.JSONArray out = new org.json.JSONArray();
+            for (int k = 0; k < arr.length(); k++) {
+                org.json.JSONObject o = arr.getJSONObject(k);
+                if (id != null && id.equals(o.optString("id"))) continue;
+                out.put(o);
+            }
+            scheduleAll(ctx, out.toString());
+        } catch (Exception e) { }
+    }
+
     public static void scheduleAll(Context ctx, String json) {
         try {
             AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
@@ -53,6 +88,8 @@ public final class AlarmScheduler {
                 i.putExtra("title", o.optString("title", "备忘录提醒"));
                 i.putExtra("body", o.optString("body", ""));
                 i.putExtra("id", id);   /* 传字符串 id：与接收端/AlarmActivity 的通知 id 规则一致 */
+                i.putExtra("kind", o.optString("kind", ""));
+                i.putExtra("tag", o.optString("tag", ""));
                 PendingIntent pi = PendingIntent.getBroadcast(ctx, id.hashCode(), i, flags);
                 boolean exactOk = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms();
                 /* 双排：① 系统闹钟级 setAlarmClock（系统当用户闹钟处理，Doze/省电都放行，还会显示临近闹钟图标）
@@ -71,6 +108,8 @@ public final class AlarmScheduler {
                     i2.putExtra("title", o.optString("title", "备忘录提醒"));
                     i2.putExtra("body", o.optString("body", ""));
                     i2.putExtra("id", id);
+                    i2.putExtra("kind", o.optString("kind", ""));
+                    i2.putExtra("tag", o.optString("tag", ""));
                     PendingIntent pi2 = PendingIntent.getBroadcast(ctx, id.hashCode() + 13, i2, flags);
                     if (Build.VERSION.SDK_INT >= 23 && exactOk) {
                         am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi2);

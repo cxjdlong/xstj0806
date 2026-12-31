@@ -10,8 +10,8 @@ android {
         applicationId "com.homehub.app"
         minSdk 24
         targetSdk 34
-        versionCode 24
-        versionName "3.3"
+        versionCode 25
+        versionName "4.0"
         /* 打包开关：-PnoNas=1 时首页隐藏 NAS 设备卡（给朋友的版本） */
         resValue "string", "show_nas", ((project.findProperty("noNas") ?: "0").toString() == "1") ? "0" : "1"
     }

@@ -156,6 +156,8 @@ function syncAlarms(){
     const N=window.HomeHubNative;
     if(!N || typeof N.setAlarms!=='function') return;
     const list=memos.filter(m=>m.remindAt && !m.notifiedAt).map(m=>({ id:m.id, title:m.title||'备忘录提醒', body:m.content||'', at:floorMin(m.remindAt) }));
+    /* 首页「尾号限行」提醒存本地 hh-traffic-alarms，这里一并带上（否则一进备忘录就把限行闹钟覆盖掉） */
+    try{ (JSON.parse(localStorage.getItem('hh-traffic-alarms')||'[]')||[]).forEach(a=>list.push(a)); }catch(e){}
     N.setAlarms(JSON.stringify(list));
   }catch(e){}
 }

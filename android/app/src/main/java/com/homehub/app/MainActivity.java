@@ -233,6 +233,25 @@ public class MainActivity extends Activity {
                 }});
             }
 
+            /** 限行提醒状态：今日关闭标记 + 待响的限行闹钟（页面据此排程/去重） */
+            @android.webkit.JavascriptInterface
+            public String getTrafficState() {
+                try {
+                    SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+                    org.json.JSONObject o = new org.json.JSONObject();
+                    o.put("offDate", sp.getString("traffic_off_date", ""));
+                    String json = sp.getString(AlarmScheduler.KEY_JSON, "[]");
+                    org.json.JSONArray arr = new org.json.JSONArray(json == null || json.isEmpty() ? "[]" : json);
+                    org.json.JSONArray out = new org.json.JSONArray();
+                    for (int k = 0; k < arr.length(); k++) {
+                        org.json.JSONObject it = arr.getJSONObject(k);
+                        if ("traffic".equals(it.optString("kind"))) out.put(it);
+                    }
+                    o.put("items", out);
+                    return o.toString();
+                } catch (Exception e) { return "{}"; }
+            }
+
             @android.webkit.JavascriptInterface
             public void clearMedia() {
                 runOnUiThread(new Runnable() { public void run() {

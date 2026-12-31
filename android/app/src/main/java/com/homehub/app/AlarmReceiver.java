@@ -18,6 +18,7 @@ import android.os.Build;
 public class AlarmReceiver extends BroadcastReceiver {
 
     public static final String CH_FALLBACK = "hh_alarm";
+    public static final String ACTION_SNOOZE = "com.homehub.app.SNOOZE_ALARM";
     /** AlarmManager 与少量重复源可能几乎同时触发 → 4 秒内重复广播只处理一次 */
     private static long lastFireAt = 0;
 
@@ -26,11 +27,29 @@ public class AlarmReceiver extends BroadcastReceiver {
         try {
             String action = intent == null ? null : intent.getAction();
             Diag.write(context, "recv", "action=" + action + " title=" + (intent == null ? "" : String.valueOf(intent.getStringExtra("title"))));
+            String kind = intent == null ? null : intent.getStringExtra("kind");
+            String tag = intent == null ? null : intent.getStringExtra("tag");
+            String key = intent == null ? null : intent.getStringExtra("id");
+
             if (AlarmService.ACTION_STOP.equals(action)) {
                 try { context.startService(new Intent(context, AlarmService.class).setAction(AlarmService.ACTION_STOP)); } catch (Exception e) { }
+                /* 限行「当日」提醒点关闭 = 今日关闭（当次而已：次日恢复正常），并把它从待响列表移除 */
+                if ("traffic".equals(kind)) {
+                    if ("day".equals(tag)) {
+                        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.CHINA);
+                        context.getSharedPreferences(AlarmScheduler.PREFS, Context.MODE_PRIVATE)
+                                .edit().putString("traffic_off_date", f.format(new java.util.Date())).apply();
+                    }
+                    if (key != null) AlarmScheduler.removeOne(context, key);
+                }
                 return;
             }
-            String key = intent == null ? null : intent.getStringExtra("id");
+            if (ACTION_SNOOZE.equals(action)) {
+                try { context.startService(new Intent(context, AlarmService.class).setAction(AlarmService.ACTION_STOP)); } catch (Exception e) { }
+                if (key != null) AlarmScheduler.snooze(context, key, 60);
+                Diag.write(context, "recv", "snooze 60min id=" + key);
+                return;
+            }
             String title = intent == null ? null : intent.getStringExtra("title");
             String body = intent == null ? null : intent.getStringExtra("body");
             if (title == null || title.isEmpty()) title = "备忘录提醒";
@@ -70,6 +89,8 @@ public class AlarmReceiver extends BroadcastReceiver {
                 si.putExtra("title", title);
                 si.putExtra("body", body);
                 si.putExtra("id", key);
+                si.putExtra("kind", kind == null ? "" : kind);
+                si.putExtra("tag", tag == null ? "" : tag);
                 if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(si);
                 else context.startService(si);
                 Diag.write(context, "recv", "service=started");

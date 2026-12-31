@@ -7,6 +7,7 @@ import { searchWy, getCharts, getChart, getLyric, CHART_SOURCES } from './music.
 import { getLx } from './lx.mjs'
 import { getNas } from './nas.mjs'
 import { getWeather } from './weather.mjs'
+import { chengduTraffic } from './traffic.mjs'
 import { nasImport, nasPlaylist, nasTasks, nasLibrary, nasLibraryDelete, nasLibraryDups, nasLibraryDedup, nasLogin, nasPlaylists, nasPlaylistTracks, nasPlaylistDelete, nasResolveKey, nasResolveByName } from './music-nas.mjs'
 
 const DRAMA_BASE = process.env.DRAMA_BASE || 'http://192.168.10.10:19131'
@@ -238,6 +239,9 @@ async function handleApi(req, res, url) {
       return
     }
 
+    if (p === '/api/traffic/chengdu') {
+      return sendJson(res, 200, await chengduTraffic())
+    }
     if (p === '/api/weather') {
       const q = url.searchParams
       return sendJson(res, 200, await getWeather({ lat: q.get('lat'), lon: q.get('lon'), city: q.get('city') || '' }))

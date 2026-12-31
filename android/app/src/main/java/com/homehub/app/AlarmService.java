@@ -62,11 +62,15 @@ public class AlarmService extends Service {
             String title = intent == null ? null : intent.getStringExtra("title");
             String body = intent == null ? null : intent.getStringExtra("body");
             String key = intent == null ? null : intent.getStringExtra("id");
+            String kind = intent == null ? "" : intent.getStringExtra("kind");
+            String tag = intent == null ? "" : intent.getStringExtra("tag");
+            if (kind == null) kind = "";
+            if (tag == null) tag = "";
             if (title == null || title.isEmpty()) title = "备忘录提醒";
             if (body == null) body = "";
             Diag.write(this, "svc", "start title=" + title + " key=" + key);
 
-            Notification n = buildNotification(title, body, key);
+            Notification n = buildNotification(title, body, key, kind, tag);
             if (Build.VERSION.SDK_INT >= 29) {
                 startForeground(NOTIF_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
             } else {
@@ -83,6 +87,8 @@ public class AlarmService extends Service {
             full.putExtra("key", key);
             full.putExtra("title", title);
             full.putExtra("text", body);
+            full.putExtra("kind", kind);
+            full.putExtra("tag", tag);
             full.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             try { startActivity(full); Diag.write(this, "svc", "activity=started"); }
             catch (Throwable t) { Diag.write(this, "svc", "activity ERR " + t.getClass().getSimpleName()); }
@@ -93,7 +99,7 @@ public class AlarmService extends Service {
         return START_NOT_STICKY;
     }
 
-    private Notification buildNotification(String title, String body, String key) {
+    private Notification buildNotification(String title, String body, String key, String kind, String tag) {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26 && nm != null) {
             NotificationChannel ch = new NotificationChannel(CH_RING, "备忘闹钟", NotificationManager.IMPORTANCE_HIGH);
@@ -116,9 +122,18 @@ public class AlarmService extends Service {
         if (Build.VERSION.SDK_INT >= 23) pflags |= PendingIntent.FLAG_IMMUTABLE;
         PendingIntent pi = PendingIntent.getActivity(this, 11, full, pflags);
 
-        Intent stop = new Intent(this, AlarmService.class);
+        /* 关闭：走 AlarmReceiver（会停铃 + 限行当日关闭标记 + 从待响列表移除） */
+        Intent stop = new Intent(this, AlarmReceiver.class);
         stop.setAction(ACTION_STOP);
-        PendingIntent stopPi = PendingIntent.getService(this, 23, stop, pflags);
+        stop.putExtra("id", key); stop.putExtra("kind", kind); stop.putExtra("tag", tag);
+        PendingIntent stopPi = PendingIntent.getBroadcast(this, 23, stop, pflags);
+        PendingIntent snoozePi = null;
+        if ("traffic".equals(kind)) {
+            Intent sn = new Intent(this, AlarmReceiver.class);
+            sn.setAction(AlarmReceiver.ACTION_SNOOZE);
+            sn.putExtra("id", key); sn.putExtra("kind", kind); sn.putExtra("tag", tag);
+            snoozePi = PendingIntent.getBroadcast(this, 29, sn, pflags);
+        }
 
         Notification.Builder b = (Build.VERSION.SDK_INT >= 26)
                 ? new Notification.Builder(this, CH_RING) : new Notification.Builder(this);
@@ -132,7 +147,10 @@ public class AlarmService extends Service {
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setCategory(Notification.CATEGORY_ALARM);
         if (Build.VERSION.SDK_INT >= 16) b.setFullScreenIntent(pi, true);
-        b.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "停止", stopPi).build());
+        if (snoozePi != null) {
+            b.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_recent_history, "1小时后再提醒", snoozePi).build());
+        }
+        b.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "关闭", stopPi).build());
         return b.build();
     }
 
