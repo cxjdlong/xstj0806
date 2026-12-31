@@ -178,7 +178,10 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .face{font-size:24px;line-height:1;display:flex;align-items:center;justify-content:center}
 .hi{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
 .wxnow{font-size:13.5px;font-weight:600;color:#6f7c90}
-.wxdays{font-size:12px;color:#8993a4;margin-top:3px}
+.wxdays{font-size:12px;color:#8993a4;margin-top:3px;display:flex;flex-direction:column;gap:2px;width:100%}
+.wxdays .wdrow{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wxdays .wdrow.t{text-align:center}
+.wxdays .wdrow.r{font-size:11.5px}
 /* 首页备忘录卡 */
 .memo-list{display:flex;flex-direction:column;gap:5px;overflow-y:auto;flex:1;min-height:0;scrollbar-width:none;scroll-snap-type:y proximity;-webkit-overflow-scrolling:touch}
 .memo-list::-webkit-scrollbar{display:none}
@@ -788,7 +791,11 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       const face=document.getElementById('wxFace'); if(face) face.textContent=wxEmoji(w.code);
       if(typeof layout==='function') try{ layout(); }catch(e){}
       const nm=['今天','明天','后天'];
-      document.getElementById('wxDays').textContent=(w.days||[]).map((x,i)=>nm[i]+' '+wxEmoji(x.code)+' '+x.text+' '+x.min+'~'+x.max+'°').join('  |  ');
+      /* 今日一排居中，明日+后日一排 */
+      const wd=(w.days||[]).map((x,i)=>nm[i]+' '+wxEmoji(x.code)+' '+x.text+' '+x.min+'~'+x.max+'°');
+      document.getElementById('wxDays').innerHTML =
+        (wd[0]? '<div class="wdrow t">'+escHtml(wd[0])+'</div>' : '')
+        + (wd.length>1? '<div class="wdrow r">'+escHtml(wd.slice(1).join('　'))+'</div>' : '');
       if(w.city && g && g.lat && !g.city){ g.city=w.city; setGeo(g); }
     }catch(e){}
   }
