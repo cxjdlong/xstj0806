@@ -402,7 +402,7 @@ function renderSongs(){
   const pre = likedMode ? likedHeadHtml() : '';
   if(!curList.length){ $('songsList').innerHTML=pre+'<div class="empty">暂无歌曲</div>'; return; }
   $('songsList').innerHTML = pre + curList.map((t,i)=>{
-    const isLiked=liked.some(x=>String(x.songmid)===String(t.songmid));
+    const isLiked=likeIndex(t)>=0;
     const playing = curSong && String(curSong.songmid)===String(t.songmid);
     return `<div class="srow${playing?' playing':''}" data-i="${i}">
       <div class="sm"><b>${playing?'<span class="pl">▶</span>':''}${esc(t.name)}</b><span>${esc(t.singer)}</span></div>
@@ -431,16 +431,33 @@ async function doSearch(kw){
 }
 
 /* ---------- 喜欢 ---------- */
+/* 收藏判重：同 songmid 或 同「歌名+歌手」都算已有 */
+function normSongKey(s){ return (String(s.name||'').trim().toLowerCase().replace(/\s+/g,''))+'|'+(String(s.singer||'').trim().toLowerCase().replace(/\s+/g,'')); }
+function likeIndex(song){
+  if(song.songmid!=null){
+    const i=liked.findIndex(x=>String(x.songmid)===String(song.songmid));
+    if(i>=0) return i;
+  }
+  const k=normSongKey(song);
+  return liked.findIndex(x=>normSongKey(x)===k);
+}
 function toggleLike(song){
   if(!song) return;
-  const i=liked.findIndex(x=>String(x.songmid)===String(song.songmid));
-  if(i>=0){ liked.splice(i,1); toast('已取消喜欢'); }
-  else {
-    liked.unshift(song); toast('已加入我的收藏');
-    if(fAuto) nasImportSongs([song]);
-  }
+  const exact = (song.songmid!=null) ? liked.findIndex(x=>String(x.songmid)===String(song.songmid)) : -1;
+  if(exact>=0){ liked.splice(exact,1); store.set('hh-liked',liked); renderSongs(); toast('已取消收藏'); return; }
+  const i = likeIndex(song);
+  if(i>=0){ toast('已在收藏里，不重复添加'); renderSongs(); return; }
+  liked.unshift(song); toast('已加入我的收藏');
+  if(fAuto) nasImportSongs([song]);
   store.set('hh-liked',liked); renderSongs();
 }
+/* 加载时把历史重复收藏去重（同歌名+歌手只留一条） */
+(function(){
+  if(!liked.length) return;
+  const seen=new Set(); const out=[];
+  liked.forEach(x=>{ const k=normSongKey(x); if(seen.has(k)) return; seen.add(k); out.push(x); });
+  if(out.length!==liked.length){ liked=out; store.set('hh-liked',liked); }
+})();
 
 /* ---------- 播放（壳内走外壳播放器） ---------- */
 async function playQueue(list,idx){
