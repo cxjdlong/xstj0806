@@ -966,7 +966,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       +'<i class="vsep"></i>'
       +'<div class="tcol"><b>明</b><span class="'+(holM?'hol':'')+'">'+escHtml(mLabel)+'</span></div>'
       +'</div>';
-    if(d.holiday) html+='<div class="tholi2">🎌 '+escHtml(d.holiday.text)+'</div>';
+    if(d.holiday) html+='<div class="tholi2">'+escHtml(d.holiday.text)+'</div>';
     /* 天气网校验不一致（多为临时管控/重污染改规则）→ 提示以官方为准 */
     if(d.verify && d.verify.today && !d.verify.match && !ovr && !t.holiday){
       html+='<div class="tspec">⚠️ 校验源显示今日「'+escHtml(d.verify.today)+'」，与规则不符，可能有临时管控，以官方通告为准（可在点车牌里手动切换）</div>';
