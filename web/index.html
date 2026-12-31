@@ -229,7 +229,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .traf .tlim .tcol span{font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .traf .tlim .vsep{width:1px;background:#e3e9f2;margin:2px 0}
 .traf .tlim .hol{color:#d9453f;animation:blink 1.2s ease-in-out infinite}
-.traf .tholi2{font-size:11px;font-weight:700;color:#d9453f;background:#ffe9e7;border-radius:10px;padding:5px 9px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.traf .tholi2{font-size:11px;font-weight:700;color:#d9453f;background:#ffe9e7;border-radius:10px;padding:5px 9px;text-align:center;white-space:normal;line-height:1.5}
 /* 限行卡：日期在标题行正中（绝对居中，不吃标题宽度） */
 #traffic .chead{position:relative}
 .chead .tdate{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:11px;font-weight:600;color:#93a0b4;white-space:nowrap;pointer-events:none}
@@ -406,7 +406,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   cards.forEach(c=>{
     if(c.id!=='hero' && c.id!=='ai') c.style.height=hs[c.id]+'px';   /* 问候卡/备忘录卡高度随内容自适应 */
     if(c.id!=='hero') c.insertAdjacentHTML('beforeend','<span class="h s"></span><span class="h sw"></span><span class="h se"></span>');
-    if(c.id!=='hero'){
+    if(c.id!=='hero' && c.id!=='traffic'){   /* 限行卡不要单排/左右切换图标 */
       const head=c.querySelector('.chead');
       if(head){
         const b=document.createElement('button');
