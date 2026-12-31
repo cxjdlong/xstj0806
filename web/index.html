@@ -208,17 +208,18 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .traf .trow{display:flex;align-items:center;gap:6px;background:#f6f9ff;border-radius:11px;padding:7px 9px;font-size:12px}
 .traf .trow b{font-size:12.5px;font-weight:700;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .traf .trow .tag{flex:none;font-size:10.5px;font-weight:700;border-radius:999px;padding:2px 7px;background:#e8f1ff;color:#2563eb}
-.traf .trow .tag.warn{background:#ffe9e7;color:#d9453f}
+.traf .trow .tag.warn{background:#ffe9e7;color:#d9453f;font-size:12.5px;font-weight:800;padding:3px 10px}
 .traf .trow .tag.ok{background:#e6f7ee;color:#18a957}
 .traf .tbig{display:flex;align-items:baseline;gap:6px;padding:2px 2px 0}
 .traf .tbig b{font-size:16px;font-weight:800;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .traf .tbig span{font-size:11px;color:#8b96a8}
 .traf .tsub{font-size:10.5px;color:#9aa6b8;padding:0 2px 2px}
 .traf .tempty{font-size:12px;color:#9aa3b2;padding:8px 2px}
-.traf .tlim{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:800;flex-wrap:nowrap;white-space:nowrap;padding:1px 2px}
-.traf .tlim b{flex:none;width:20px;height:20px;border-radius:7px;background:#e8f1ff;color:#2563eb;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center}
-.traf .tlim span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.traf .tlim i{flex:none;color:#d5dce8;font-style:normal;font-weight:400;margin:0 2px}
+.traf .tlim{display:flex;align-items:stretch;justify-content:center;gap:8px;padding:2px 2px 4px}
+.traf .tlim .tcol{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px}
+.traf .tlim .tcol b{width:22px;height:22px;border-radius:8px;background:#e8f1ff;color:#2563eb;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.traf .tlim .tcol span{font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.traf .tlim .vsep{width:1px;background:#e3e9f2;margin:2px 0}
 .traf .tlim .hol{color:#d9453f;animation:blink 1.2s ease-in-out infinite}
 /* 限行卡：日期在标题行正中（绝对居中，不吃标题宽度） */
 #traffic .chead{position:relative}
@@ -953,9 +954,9 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     const tLab=label(t,limT,ovr), mLabel=label(tm,limM,null);
     const holT=t.holiday&&!ovr, holM=tm.holiday;
     let html='<div class="tlim">'
-      +'<b>今</b><span class="'+(holT?'hol':'')+'">'+escHtml(tLab)+'</span>'
-      +'<i>|</i>'
-      +'<b>明</b><span class="'+(holM?'hol':'')+'">'+escHtml(mLabel)+'</span>'
+      +'<div class="tcol"><b>今</b><span class="'+(holT?'hol':'')+'">'+escHtml(tLab)+'</span></div>'
+      +'<i class="vsep"></i>'
+      +'<div class="tcol"><b>明</b><span class="'+(holM?'hol':'')+'">'+escHtml(mLabel)+'</span></div>'
       +'</div>';
     if(ovr) html+='<div class="tspec">已手动设为「'+OVR_LABEL[ovr.type]+'」（重污染等临时管控时用）</div>';
     html+='<div class="tsub">'+d.rule.time+' · 绕城高速(G4202)以内不含绕城</div>';
