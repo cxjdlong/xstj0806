@@ -910,11 +910,13 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     const offToday=(st.offDate===today);
     const y=now.getFullYear(), m=now.getMonth(), dd=now.getDate();
     const ovr=trafOverride(today);
-    const limT=trafLimitedOf(d.today, ovr);
+    const aqiType=((d.aqi&&d.aqi.heavy) && trafAutoHeavy() && !(ovr&&ovr.type)) ? trafAqiType(today) : '';
+    const limT=trafLimitedOf(d.today, ovr, aqiType);
+    const sMin=Math.max(0, trafStartMin(ovr)-60);
     if(limT && limT.some(x=>tails.includes(x)) && !offToday){
-      const at=new Date(y,m,dd,6,30,0,0).getTime();
+      const at=new Date(y,m,dd,Math.floor(sMin/60),sMin%60,0,0).getTime();
       if(at>now.getTime()) out.push({id:'traffic-'+today+'-day', at, kind:'traffic', tag:'day',
-        title:'今天尾号限行', body:'你的车尾号 '+tails.filter(x=>limT.includes(x)).join('/')+'，7:30-20:00 绕城内限行'});
+        title:'今天尾号限行', body:'你的车尾号 '+tails.filter(x=>limT.includes(x)).join('/')+'，'+String(Math.floor(trafStartMin(ovr)/60)).padStart(2,'0')+':'+String(trafStartMin(ovr)%60).padStart(2,'0')+'-20:00 绕城内限行'});
     }
     if(d.tomorrow && d.tomorrow.limited && d.tomorrow.limited.some(x=>tails.includes(x))){
       const at=new Date(y,m,dd,22,0,0,0).getTime();
@@ -927,17 +929,33 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       return hit? Object.assign({}, a, {at:hit.at}) : a;
     });
   }
-  const TRAF_OVR_KEY='hh-traffic-override';
+  const TRAF_OVR_KEY='hh-traffic-override', TRAF_AUTO_KEY='hh-traffic-aqi-auto';
   function trafOverride(todayStr){
-    try{ const o=JSON.parse(localStorage.getItem(TRAF_OVR_KEY)||'null'); if(o && o.date===todayStr && o.type) return o; }catch(e){}
+    try{
+      const o=JSON.parse(localStorage.getItem(TRAF_OVR_KEY)||'null');
+      if(o && o.date===todayStr && (o.type || o.start)) return o;
+    }catch(e){}
     return null;
   }
+  function trafStartMin(ovr){
+    const t=(ovr&&ovr.start)||'07:30';
+    const m=/^(\d{1,2}):(\d{2})$/.exec(t);
+    return m? (Number(m[1])*60+Number(m[2])) : 450;   /* 默认 7:30 */
+  }
+  function trafAutoHeavy(){ try{ return localStorage.getItem(TRAF_AUTO_KEY)==='1'; }catch(e){ return false; } }
+  /* 重污染(AQI>=201) 且开了自动 → 按日期单双号（单日限单号/双日限双号） */
+  function trafAqiType(todayStr){
+    const day=Number(todayStr.slice(6,8));
+    return (day%2===1) ? 'odd' : 'even';
+  }
   const OVR_LABEL={odd:'单号限行(1/3/5/7/9)', even:'双号限行(0/2/4/6/8)', none:'全天不限行'};
-  function trafLimitedOf(day, ovr){
+  const ODD=[1,3,5,7,9], EVEN=[0,2,4,6,8];
+  function trafLimitedOf(day, ovr, aqiType){
     if(!day) return null;
-    if(ovr && ovr.type==='odd') return [1,3,5,7,9];
-    if(ovr && ovr.type==='even') return [0,2,4,6,8];
-    if(ovr && ovr.type==='none') return [];
+    const type=(ovr&&ovr.type) || aqiType || '';
+    if(type==='odd') return ODD;
+    if(type==='even') return EVEN;
+    if(type==='none') return [];
     return day.limited;
   }
   function trafRender(){
@@ -956,11 +974,14 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     const tails=trafCars.map(trafTail).filter(x=>x!==null);
     const t=d.today, tm=d.tomorrow;
     const ovr=trafOverride(t.date);
-    const limT=trafLimitedOf(t, ovr), limM=trafLimitedOf(tm, null);
+    const heavyAqi=!!(d.aqi && d.aqi.heavy);
+    const aqiType=(heavyAqi && trafAutoHeavy() && !(ovr&&ovr.type)) ? trafAqiType(t.date) : '';
+    const limT=trafLimitedOf(t, ovr, aqiType), limM=trafLimitedOf(tm, null);
     const tText = ovr ? ('临时管控：'+OVR_LABEL[ovr.type]) : (t.limited ? ('限'+t.limited.join('和')) : t.text);
     setTopDate();
     /* 今 / 明 一行显示：限行→「限4和9」，节假日→「节日不限」，周末→「周末不限」 */
     const label=(day,lim,ov)=>{
+      if(aqiType && !(ov&&ov.type)) return '重污染'+(aqiType==='odd'?'单号':'双号');
       if(ov) return '临时'+(ov.type==='odd'?'单号':ov.type==='even'?'双号':'不限');
       if(day.holiday) return '节日不限';
       if(lim && lim.length) return '限'+lim.join('和');
@@ -978,8 +999,13 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     if(d.verify && d.verify.today && !d.verify.match && !ovr && !t.holiday){
       html+='<div class="tspec">⚠️ 校验源显示今日「'+escHtml(d.verify.today)+'」，与规则不符，可能有临时管控，以官方通告为准（可在点车牌里手动切换）</div>';
     }
-    if(ovr) html+='<div class="tspec">已手动设为「'+OVR_LABEL[ovr.type]+'」（重污染等临时管控时用）</div>';
-    html+='<div class="tsub">'+d.rule.time+' · 绕城高速(G4202)以内不含绕城</div>';
+    if(ovr && ovr.type) html+='<div class="tspec">已手动设为「'+OVR_LABEL[ovr.type]+'」（重污染等临时管控时用）</div>';
+    if(aqiType) html+='<div class="tspec">重污染预警(AQI '+d.aqi.value+')，已自动按「'+(aqiType==='odd'?'单号':'双号')+'」限行</div>';
+    else if(heavyAqi) html+='<div class="tspec">⚠️ 空气质量'+(d.aqi.level||'重度污染')+'（AQI '+d.aqi.value+'），重污染预警时或改单双号 → 点车辆行可切换</div>';
+    if(d.aqi && d.aqi.value!=null && !aqiType && !heavyAqi) html+='<div class="tsub">空气质量 '+escHtml(d.aqi.level)+' AQI '+d.aqi.value+'</div>';
+        const sH=Math.floor(trafStartMin(ovr)/60), sM=trafStartMin(ovr)%60;
+    const timeTxt=(sH===7&&sM===30? d.rule.time : (String(sH).padStart(2,'0')+':'+String(sM).padStart(2,'0')+'-20:00'));
+    html+='<div class="tsub">'+timeTxt+' · 绕城高速(G4202)以内不含绕城</div>';
     if(!trafCars.length){
       html+='<div class="trow car"><b>还没添加车辆</b><span class="tag">点此设置</span></div>';
     }else{
@@ -1019,7 +1045,10 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     box.innerHTML='<div class="dlgbox"><h3>尾号限行 · 车辆设置</h3>'
       +'<input id="tfCar1" placeholder="车牌 1（如 川A12345）" value="'+escHtml(trafCars[0]||'')+'">'
       +'<input id="tfCar2" placeholder="车牌 2（可选，如 川A9K678）" value="'+escHtml(trafCars[1]||'')+'">'
-      +'<div class="dnote">自动取车牌最后一位数字作为尾号；最多两辆车。提醒：限行日前一晚 22:00 预告 + 当日 6:30（7:30 限行前一小时）；响铃界面可选「关闭」或「1小时后再提醒」，当日关闭后今天不再提醒。</div>'
+      +'<div class="dnote">自动取车牌最后一位数字作为尾号；最多两辆车。提醒：限行日前一晚 22:00 预告 + 当日限行开始前 1 小时（默认 6:30）；响铃可选「关闭」或「1小时后再提醒」，当日关闭后今天不再提醒。</div>'
+      +'<div class="dnote" style="margin-bottom:4px">限行开始时间（提醒 = 开始前 1 小时）</div>'
+      +'<input id="tfStart" type="time" value="'+( (trafOverride(trafTodayStr(new Date()))||{}).start || '07:30' )+'">'
+      +'<div class="dnote" style="margin:0 0 10px"><label style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:#4b5768"><input type="checkbox" id="tfAuto" style="width:auto;margin:0;padding:0"'+(trafAutoHeavy()?' checked':'')+'> 重污染（AQI≥201）时自动按单双号限行</label></div>'
       +'<div class="dnote" style="margin-bottom:4px">今日临时管控（重污染预警等改规则时手动切）：</div>'
       +'<div class="dbtns" id="tfOvr">'
       +'<button data-o="" class="">正常</button><button data-o="odd" class="">单号</button><button data-o="even" class="">双号</button><button data-o="none" class="">不限行</button>'
@@ -1039,8 +1068,13 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       trafCars=[a,b].filter(Boolean).slice(0,2);
       try{ localStorage.setItem(TRAF_CARS_KEY, JSON.stringify(trafCars)); }catch(e){}
       try{
-        if(ovrPick){ const d0=new Date(); localStorage.setItem(TRAF_OVR_KEY, JSON.stringify({date:trafTodayStr(d0), type:ovrPick})); }
-        else localStorage.removeItem(TRAF_OVR_KEY);
+        const d0=trafTodayStr(new Date());
+        const st0=(box.querySelector('#tfStart').value||'07:30');
+        const cur=JSON.parse(localStorage.getItem(TRAF_OVR_KEY)||'null');
+        const o2={date:d0, type:ovrPick||'' , start:st0};
+        if(ovrPick || st0!=='07:30') localStorage.setItem(TRAF_OVR_KEY, JSON.stringify(o2));
+        else if(cur && cur.date===d0) localStorage.removeItem(TRAF_OVR_KEY);
+        localStorage.setItem(TRAF_AUTO_KEY, box.querySelector('#tfAuto').checked ? '1' : '0');
       }catch(e){}
       box.remove(); trafRender(); if(trafData) trafPushAlarms(trafPlan(trafData));
     };

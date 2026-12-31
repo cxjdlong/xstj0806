@@ -24,7 +24,7 @@ addDays('2027-06-09', '2027-06-09')          /* 端午 1 天 */
 addDays('2027-09-15', '2027-09-15')          /* 中秋 1 天 */
 addDays('2027-10-01', '2027-10-07'); addWork(['20270926', '20271009'])   /* 国庆 7 天，9/26、10/9 上班 */
 
-let cache = { holiday: {}, tianqi: { t: 0, today: '', tomorrow: '' } }
+let cache = { holiday: {}, tianqi: { t: 0, today: '', tomorrow: '' }, aqi: { t: 0, v: null } }
 try { cache = Object.assign(cache, JSON.parse(fs.readFileSync(CACHE_FILE, 'utf8'))) } catch (e) {}
 function saveCache() { try { fs.writeFileSync(CACHE_FILE, JSON.stringify(cache)) } catch (e) {} }
 
@@ -89,6 +89,27 @@ async function tianqiCheck() {
   } catch (e) { return cache.tianqi }
 }
 
+/** 空气质量（waqi 免费 demo token，60 分钟缓存）—— 重污染预警时提示/自动单双号 */
+function aqiLevel(v) {
+  if (v == null) return ''
+  if (v <= 50) return '优'
+  if (v <= 100) return '良'
+  if (v <= 150) return '轻度污染'
+  if (v <= 200) return '中度污染'
+  if (v <= 300) return '重度污染'
+  return '严重污染'
+}
+async function aqiChengdu() {
+  if (Date.now() - (cache.aqi.t || 0) < 60 * 60 * 1000 && cache.aqi.t) return cache.aqi.v
+  try {
+    const r = await fetch('https://api.waqi.info/feed/chengdu/?token=demo', { signal: AbortSignal.timeout(8000) })
+    const j = await r.json()
+    const v = j && j.status === 'ok' && j.data && typeof j.data.aqi === 'number' ? j.data.aqi : null
+    if (v != null) { cache.aqi = { t: Date.now(), v }; saveCache() }
+    return v
+  } catch (e) { return cache.aqi.v }
+}
+
 /* 2027 年节假日区间（国务院办公厅通知），用于「节假日放假时间」展示，逐年维护 */
 const HOLIDAY_SPANS = [
   { name: '元旦', start: '2027-01-01', end: '2027-01-03' },
@@ -117,7 +138,7 @@ function findHolidaySpan(todayKey, tomorrowKey) {
 export async function chengduTraffic() {
   const now = new Date()
   const tmr = new Date(now.getTime() + 24 * 3600 * 1000)
-  const [today, tomorrow, tq] = await Promise.all([dayRestriction(now), dayRestriction(tmr), tianqiCheck()])
+  const [today, tomorrow, tq, aqi] = await Promise.all([dayRestriction(now), dayRestriction(tmr), tianqiCheck(), aqiChengdu()])
   const tqNum = (s) => String(s || '').replace(/[^\d]/g, '')
   const match = !!(tq.today && tqNum(tq.today) === tqNum(today.numbers))
   return {
@@ -127,6 +148,7 @@ export async function chengduTraffic() {
     today,
     tomorrow,
     holiday: findHolidaySpan(today.date, tomorrow.date),
+    aqi: { value: aqi, level: aqiLevel(aqi), heavy: aqi != null && aqi >= 201 },
     rule: {
       time: '7:30-20:00',
       area: '成都市绕城高速公路(G4202)(不含)以内所有道路',
