@@ -41,6 +41,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   display:flex;flex-direction:column;min-width:0;transition:box-shadow .18s;position:relative}
 .card.full{grid-column:1 / 3}
 .card:not(.full){align-self:stretch}   /* 并排（半宽）卡片同一行拉齐等高 */
+#traffic{height:auto!important;min-height:150px}   /* 限行卡高度随内容，整宽也不裁 */
 #hero{height:auto!important;min-height:126px}
 #ai{height:auto!important;min-height:104px;max-height:320px}
 .chead{display:flex;align-items:center;gap:8px;margin-bottom:10px;touch-action:none;cursor:grab;flex:none}
@@ -291,7 +292,6 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
         <div class="chead">
           <div class="ic" style="background:linear-gradient(140deg,#ffb020,#f97316)"><svg viewBox="0 0 24 24"><path d="M5 16V9l2-4h10l2 4v7"/><circle cx="8" cy="16" r="1.6"/><circle cx="16" cy="16" r="1.6"/><path d="M4 12h16"/></svg></div>
           <h2>尾号限行</h2>
-          <span class="more" id="trafSet" style="cursor:pointer">···</span>
         </div>
         <div class="traf" id="trafBody"><div class="tempty">加载中…</div></div>
       </div>
@@ -970,7 +970,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     if(ovr) html+='<div class="tspec">已手动设为「'+OVR_LABEL[ovr.type]+'」（重污染等临时管控时用）</div>';
     html+='<div class="tsub">'+d.rule.time+' · 绕城高速(G4202)以内不含绕城</div>';
     if(!trafCars.length){
-      html+='<div class="trow"><b>还没添加车辆</b><span class="tag">去设置</span></div>';
+      html+='<div class="trow car"><b>还没添加车辆</b><span class="tag">点此设置</span></div>';
     }else{
       trafCars.forEach(p=>{
         const tail=trafTail(p);
@@ -984,7 +984,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     const planTxt = plan.map(a=>{const x=new Date(a.at);return (x.getDate()===new Date().getDate()?'今晚':'明早')+String(x.getHours()).padStart(2,'0')+':'+String(x.getMinutes()).padStart(2,'0');}).join(' · ');
     const st=trafNativeState();
     let remindTxt;
-    if(!trafCars.length) remindTxt='点右上角 ··· 添加车牌';
+    if(!trafCars.length) remindTxt='点这里添加车牌（最多 2 辆）';
     else if(plan.length) remindTxt='⏰ 提醒已排：'+planTxt;
     else if(st.offDate===trafTodayStr(new Date())) remindTxt='🔕 今日提醒已关闭（今日内不再提醒）';
     else remindTxt='🔕 暂无待响提醒（今日/明日不限行）';
@@ -1042,10 +1042,11 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   }
   setTopDate();
   setInterval(setTopDate, 60000);
-  const trafSetEl=document.getElementById('trafSet');
-  if(trafSetEl) trafSetEl.addEventListener('click',e=>{ e.stopPropagation(); trafSettings(); });
   const trafBodyEl=document.getElementById('trafBody');
-  if(trafBodyEl) trafBodyEl.addEventListener('click',e=>{ if(!trafCars.length) trafSettings(); });
+  if(trafBodyEl) trafBodyEl.addEventListener('click',e=>{
+    const hitCar=e.target.closest&&e.target.closest('.trow.car');
+    if(hitCar || !trafCars.length) { e.stopPropagation(); trafSettings(); }
+  });
   window.__trafRefresh=trafRefresh;
   window.__trafPlan=trafPlan;
   setTimeout(trafRefresh, 300);
