@@ -1037,6 +1037,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   const trafBodyEl=document.getElementById('trafBody');
   if(trafBodyEl) trafBodyEl.addEventListener('click',e=>{ if(!trafCars.length) trafSettings(); });
   window.__trafRefresh=trafRefresh;
+  window.__trafPlan=trafPlan;
   setTimeout(trafRefresh, 300);
 
   /* ---------- NAS ---------- */
