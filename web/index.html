@@ -31,7 +31,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   background:#fff;box-shadow:var(--shadow);color:#3d4759;cursor:pointer;border:0}
 .topbar .btn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .topbar .btn.on{color:var(--accent2);background:var(--accent-soft)}
-.canvas-wrap{flex:1;overflow-y:auto;overflow-x:hidden;position:relative;z-index:1;padding-bottom:78px;scrollbar-width:none}
+.canvas-wrap{flex:1;overflow-y:auto;overflow-x:hidden;position:relative;z-index:1;padding-bottom:96px;scrollbar-width:none}
 .canvas-wrap::-webkit-scrollbar{display:none}
 .canvas{display:grid;grid-template-columns:1fr 1fr;gap:8px;grid-auto-flow:row dense;align-items:start;grid-auto-rows:min-content;user-select:none}
 .card{background:var(--card);border-radius:20px;box-shadow:var(--shadow);padding:14px;overflow:hidden;
@@ -211,7 +211,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .traf .tbig span{font-size:11px;color:#8b96a8}
 .traf .tsub{font-size:10.5px;color:#9aa6b8;padding:0 2px 2px}
 .traf .tempty{font-size:12px;color:#9aa3b2;padding:8px 2px}
-.traf .tholi{font-size:11px;font-weight:700;color:#18a957;background:#e6f7ee;border-radius:999px;padding:3px 9px;align-self:flex-start;animation:blink 1.2s ease-in-out infinite}
+.traf .tholi{font-size:11px;font-weight:700;color:#d9453f;background:#ffe9e7;border-radius:999px;padding:3px 9px;align-self:flex-start;animation:blink 1.2s ease-in-out infinite}
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
 .traf .tspec{font-size:11px;font-weight:700;color:#d9453f;background:#ffe9e7;border-radius:10px;padding:6px 9px}
 .dlgbox .dbtns{display:flex;gap:6px;margin:2px 0 10px}
@@ -406,13 +406,32 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   function layout(){
     const kids=[...canvas.children].filter(k=>k.classList&&k.classList.contains('card')&&k.style.display!=='none');
     let i=0;
+    const pairs=[];
     while(i<kids.length){
       const a=kids[i], b=kids[i+1];
       const aF = a.dataset.col==='F';
       const bF = b ? (b.dataset.col==='F') : true;
-      if(!aF && b && !bF){ setSpan(a,'L'); setSpan(b,'R'); i+=2; }
+      if(!aF && b && !bF){ setSpan(a,'L'); setSpan(b,'R'); pairs.push([a,b]); i+=2; }
       else { setSpan(a,'F'); i+=1; }
     }
+    /* 并排（半宽）卡片：高度随内容自适应（不再被固定高度裁掉），同一行左右取最矮高度对齐 */
+    kids.forEach(k=>{
+      if(k.id==='hero') { k.style.height=''; return; }
+      if(k.classList.contains('full')){
+        k.style.minHeight=''; k.style.height=hs[k.id]+'px';
+      }else{
+        k.style.height=''; k.style.minHeight=(hs[k.id]||90)+'px';
+      }
+    });
+    requestAnimationFrame(()=>{
+      pairs.forEach(([a,b])=>{
+        try{
+          a.style.height='auto'; b.style.height='auto';
+          const h=Math.max(a.getBoundingClientRect().height, b.getBoundingClientRect().height);
+          if(h>0){ a.style.height=h+'px'; b.style.height=h+'px'; }
+        }catch(e){}
+      });
+    });
   }
   function setSpan(node,pos){
     node.classList.toggle('full',pos==='F');
