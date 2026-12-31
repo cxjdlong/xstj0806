@@ -107,7 +107,7 @@ function findHolidaySpan(todayKey, tomorrowKey) {
       const days = Math.round((new Date(h.end + 'T00:00:00') - new Date(h.start + 'T00:00:00')) / 86400000) + 1
       return {
         name: h.name, start: s, end: e, days,
-        text: h.name + ' ' + md(h.start) + (h.start === h.end ? '' : '–' + md(h.end)) + ' 放假 ' + days + ' 天',
+        text: h.name + ' ' + md(h.start) + (h.start === h.end ? '' : '–' + md(h.end)),
       }
     }
   }
