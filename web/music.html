@@ -252,6 +252,7 @@ let favCharts=store.get('hh-fav-charts',[])||[];
 let likedMode=false;
 let fUser=store.get('hh-fnos-user','')||'';        /* 飞牛音乐账号（已验证，用于歌单/曲库管理） */
 let fAuto=store.get('hh-fnos-autodl','1')!=='0';   /* 收藏时同时下载到飞牛音乐 */
+let fAutoPl=store.get('hh-fnos-autopl','1')!=='0'; /* 收藏时自动加入飞牛歌单「我的收藏」（默认开） */
 
 if(inShell) window.addEventListener('message', e=>{
   const d=e.data||{};
@@ -455,9 +456,13 @@ function toggleLike(song){
   if(exact>=0){ liked.splice(exact,1); store.set('hh-liked',liked); renderSongs(); toast('已取消收藏'); return; }
   const i = likeIndex(song);
   if(i>=0){ toast('已在收藏里，不重复添加'); renderSongs(); return; }
-  liked.unshift(song); toast('已加入我的收藏');
-  if(fAuto) nasImportSongs([song]);
+  liked.unshift(song);
   store.set('hh-liked',liked); renderSongs();
+  if(fAutoPl){
+    if(!fUser){ toast('已收藏（还没登录飞牛账号，没进歌单，点这里登录）'); setTimeout(()=>{ try{ openSet(); }catch(e){} }, 600); }
+    else { toast('已加入我的收藏'); likeToPlaylist(song, true); }
+  } else toast('已加入我的收藏');
+  if(fAuto) nasImportSongs([song]);
 }
 /* 加载时把历史重复收藏去重（同歌名+歌手只留一条） */
 (function(){
@@ -609,8 +614,9 @@ function openSet(){
   $('shBody').innerHTML=`
     <div class="frow"><label>飞牛账号</label><input id="setUser" placeholder="飞牛音乐账号（可选）" value="${esc(fUser)}"><button class="fbtn2" id="setLogin" style="padding:9px 10px">${fUser?'重新验证':'验证登录'}</button></div>
     ${fUser?`<div class="frow" style="margin-top:-2px"><label></label><span class="logstate" style="flex:1;font-size:12.5px;color:#18a957;font-weight:600">已登录：${esc(fUser)}</span><button class="fbtn2" id="setLogout" style="padding:8px 10px">退出登录</button></div>`:''}
+    <div class="swrow"><span>收藏时自动进飞牛歌单「我的收藏」</span><label class="switch"><input type="checkbox" id="setAutoPl" ${fAutoPl?'checked':''}><i></i></label></div>
     <div class="swrow"><span>收藏时同时下载到飞牛音乐</span><label class="switch"><input type="checkbox" id="setAuto" ${fAuto?'checked':''}><i></i></label></div>
-    <div class="tip">开关点一下立即生效并存好：打开后，点爱心收藏时会在后台把这首歌下载进 NAS 曲库；没成功的歌会在下次打开 App 时自动补下载。<br>登录飞牛账号后：我的收藏可「⇩ 同步到飞牛」变成飞牛歌单（本地会显示「✓ 已同步」，点「取消同步」会删掉飞牛那个歌单，曲库文件不删）；收藏的榜单同理；「飞牛歌单」页签可直接播放飞牛上的歌单。</div>`;
+    <div class="tip">两个开关点一下立即生效并存好：「进歌单」= 点爱心时这首直接进飞牛歌单「我的收藏」（曲库已有直接加，没有的后台下载完自动入单，默认开）；「同时下载」= 另外把这歌下载进 NAS 曲库。没登录飞牛账号时点收藏会提醒你登录。<br>登录飞牛账号后：我的收藏可「⇩ 同步到飞牛」变成飞牛歌单（本地会显示「✓ 已同步」，点「取消同步」会删掉飞牛那个歌单，曲库文件不删）；收藏的榜单同理；「飞牛歌单」页签可直接播放飞牛上的歌单。</div>`;
   $('setLogin').onclick=async()=>{
     const nm=$('setUser').value.trim();
     if(!nm){ toast('请输入飞牛音乐账号'); return; }
@@ -625,6 +631,12 @@ function openSet(){
   };
   if($('setLogout')) $('setLogout').onclick=()=>{
     fUser=''; store.set('hh-fnos-user',''); syncLibBtn(); openSet(); toast('已退出飞牛账号登录');
+  };
+  $('setAutoPl').onchange=()=>{
+    fAutoPl=$('setAutoPl').checked;
+    store.set('hh-fnos-autopl', fAutoPl?'1':'0');
+    if(fAutoPl && !fUser){ toast('已开启，但还没登录飞牛账号，进不了歌单——先在上面登录'); }
+    else toast(fAutoPl?'已开启：收藏时自动进飞牛歌单「我的收藏」':'已关闭：收藏不自动进歌单');
   };
   $('setAuto').onchange=()=>{
     fAuto=$('setAuto').checked;
@@ -681,6 +693,22 @@ async function nasFlushPending(){
     setPending(list.filter(x=>nf.includes(x.name)));
     if(r.queued) toast('已补导入 '+r.queued+' 首到飞牛音乐');
   }catch(e){ /* 保留，下次启动再试 */ }
+}
+/* 收藏的某一首自动进飞牛歌单「我的收藏」（曲库已有直接加，没有的后台下载后自动入单） */
+async function likeToPlaylist(song, silent){
+  if(!song || !fUser) return;
+  try{
+    if(!silent) toast('正在加入飞牛歌单…');
+    const r=await fetch('/api/music/nas/playlist',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({username:fUser, name:'我的收藏', items:[song]})}).then(r=>r.json());
+    if(!r.ok) throw new Error(r.error||'失败');
+    const st=getSync(); st.fav={guid:r.playlistGuid||'', name:r.playlistName||'我的收藏', at:Date.now()}; setSync(st);
+    if(!silent) toast('已进飞牛歌单「'+r.playlistName+'」：新增 '+r.added+' 首，已有 '+r.existing+' 首');
+    else if(r.downloading) toast('已加入飞牛歌单，后台下载中 '+r.downloading+' 首');
+    if(likedMode && favTab==='songs') renderSongs();
+  }catch(e){
+    if(!silent) toast('进歌单失败：'+(e.message||''));
+  }
 }
 async function makeFavPlaylist(){
   if(!liked.length){ toast('收藏是空的'); return; }
