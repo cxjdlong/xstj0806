@@ -64,12 +64,15 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .ep{border:0;border-radius:10px;background:#fff;box-shadow:0 2px 8px rgba(28,52,97,.05);font-size:11.5px;font-weight:600;
   color:#3b4759;padding:9px 2px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:inherit}
 .ep.on{background:linear-gradient(150deg,#4f9bff,#2563eb);color:#fff}
+.epcap{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;border:0;border-radius:12px;
+  background:#eef4ff;color:#2563eb;font-size:12.5px;font-weight:800;padding:9px 10px;margin:2px 0 8px;cursor:pointer;font-family:inherit}
+.epcap:after{content:'›';font-size:15px;font-weight:700;line-height:1}
 .playbtn{display:block;width:100%;border:0;border-radius:14px;padding:13px;font-size:14px;font-weight:800;color:#fff;
   background:linear-gradient(150deg,#4f9bff,#2563eb);box-shadow:0 8px 20px rgba(37,99,235,.3);cursor:pointer;margin:4px 0 14px;font-family:inherit}
 /* 播放器（内嵌，与短剧同款，红果式） */
 .pstage{flex:none;background:#000;display:flex;flex-direction:column;position:relative;z-index:5}
-.pwrap{position:relative;height:42vh;flex:none;background:#000;transition:height .22s ease}
-.pstage.sel .pwrap{height:25vh}
+.pwrap{position:relative;height:48vh;flex:none;background:#000;transition:height .22s ease}
+.pstage.sel .pwrap{height:26vh}
 .pwrap video{width:100%;height:100%;object-fit:contain;background:#000;display:block}
 .pback,.prot{position:absolute;top:10px;border:0;background:rgba(0,0,0,.45);color:#fff;height:32px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-family:inherit;z-index:3}
 .pback{left:10px;width:32px;border-radius:50%;font-size:20px;line-height:1}
@@ -187,6 +190,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       <div class="ddesc" id="dDesc"></div>
       <button class="playbtn" id="dPlay" hidden>▶ 播放</button>
       <div class="chips" id="dSeasons" hidden></div>
+      <button class="epcap" id="epCap">选集</button>
       <div class="eps" id="dEps"></div>
     </div>
   </div>
@@ -328,7 +332,9 @@ function epLabel(ep, i){
   return '第 ' + n + ' 集';
 }
 function renderEps(){
-  if(!eps.length){ $('#dEps').innerHTML = '<div class="empty">没有剧集</div>'; return; }
+  const cap=$('#epCap');
+  if(!eps.length){ $('#dEps').innerHTML = '<div class="empty">没有剧集</div>'; if(cap) cap.textContent='选集'; return; }
+  if(cap) cap.textContent='选集 · 共 '+eps.length+' 集';
   $('#dEps').innerHTML = eps.map((ep,i)=>`<button class="ep${i===curEp?' on':''}" data-i="${i}">${esc(epLabel(ep,i))}</button>`).join('');
 }
 $('#dEps').addEventListener('click', e=>{
@@ -350,10 +356,11 @@ function epsMode(on){
   st.classList.toggle('sel', !!on);
   $('#epsPanel').hidden = !on;
   if(on){
-    if(!curEps.length){ toast('没有剧集'); return; }
+    const list = (curEps && curEps.length) ? curEps : eps;   /* 还没开始播时用当前分集的剧集列表 */
+    if(!list || !list.length){ toast('没有剧集'); return; }
     $('#eshTitle').textContent = (detail && detail.title) || '选集';
-    $('#eshCnt').textContent = '共 ' + curEps.length + ' 集';
-    $('#epGrid').innerHTML = curEps.map((ep,i)=>`<button class="eg${i===curEp?' on':''}" data-i="${i}">${esc(epLabel(ep,i))}</button>`).join('');
+    $('#eshCnt').textContent = '共 ' + list.length + ' 集';
+    $('#epGrid').innerHTML = list.map((ep,i)=>`<button class="eg${i===curEp?' on':''}" data-i="${i}">${esc(epLabel(ep,i))}</button>`).join('');
     setTimeout(()=>{ const on2 = $('#epGrid .eg.on'); if(on2) try{ on2.scrollIntoView({block:'center'}); }catch(e){} }, 30);
   }
 }
@@ -363,11 +370,13 @@ $('#epGrid').addEventListener('click', e=>{
   epsMode(false);
   playEp(Number(b.dataset.i));
 });
-/* 点播放画面（非控件）→ 上方缩小 + 下方选集 */
+/* 点播放画面 → 播放/暂停（红果式）；下方选集胶囊 → 上方缩小 + 下方集数选择 */
 $('#pWrap').addEventListener('click', e=>{
   if(e.target.closest('#pCtl')||e.target.closest('#pBack')||e.target.closest('#btnNext')||e.target.closest('#btnRot')) return;
-  epsMode(!$('#pStage').classList.contains('sel'));
+  const v=$('#video');
+  if(v.paused) v.play().catch(()=>{}); else v.pause();
 });
+const _epcap=$('#epCap'); if(_epcap) _epcap.addEventListener('click', ()=>epsMode(true));
 (function(){
   const v=$('#video');
   $('#pPlay').onclick = e=>{ e.stopPropagation(); if(v.paused) v.play().catch(()=>{}); else v.pause(); };
