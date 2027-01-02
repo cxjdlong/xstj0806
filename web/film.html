@@ -270,7 +270,6 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       <div class="eranges" id="epRanges"></div>
       <div class="epgrid" id="epGrid"></div>
       <div class="einfo" id="eInfo" hidden><div class="ddesc" id="dDesc"></div></div>
-      <div class="efoot"><button class="favBtn" id="actFav">☆ 收藏</button></div>
     </div>
     <!-- 数据容器（不显示） -->
     <div style="display:none">
@@ -465,16 +464,12 @@ function renderEpGrid(){
     }).join('') : '';
     rg.style.display = total>1 ? '' : 'none';
   }
-  const from=epPageIdx*EP_PAGE, to=Math.min(list.length, from+EP_PAGE);
-  $('#epGrid').innerHTML = list.slice(from,to).map((ep,i)=>{
-    const idx=from+i;
-    return `<button class="eg${idx===curEp?' on':''}" data-i="${idx}">${esc(epLabel(ep,idx).replace(/^第\s*|\s*集$/g,''))}</button>`;
+  /* 展示：最新集在前（倒序）；播放/连播仍按正序（data-i 还是顺序下标） */
+  const rev = list.map((ep,i)=>({ep, i})).reverse();
+  const from=epPageIdx*EP_PAGE, to=Math.min(rev.length, from+EP_PAGE);
+  $('#epGrid').innerHTML = rev.slice(from,to).map(({ep,i})=>{
+    return `<button class="eg${i===curEp?' on':''}" data-i="${i}">${esc(epLabel(ep,i).replace(/^第\s*|\s*集$/g,''))}</button>`;
   }).join('');
-}
-function paintFav(){
-  const id=String((detail&&(detail.guid||detail.id))||''); let fav={};
-  try{ fav=JSON.parse(localStorage.getItem('hh-film-fav')||'{}')||{}; }catch(e){}
-  const b=$('#actFav'); if(b) b.classList.toggle('on', !!fav[id]);
 }
 function epsMode(on){
   try{ const stg=$('#pStage'); if(stg) stg.classList.toggle('sel', !!on); }catch(e){}
@@ -487,7 +482,7 @@ function epsMode(on){
     $('#eshCnt').textContent = '全 ' + list.length + ' 集';
     const cov=$('#eshCover'); if(cov) cov.innerHTML = (detail && detail.poster) ? `<img src="${esc(detail.poster)}" onerror="this.remove()">` : '';
     epPageIdx = Math.floor(Math.max(0, curEp) / EP_PAGE);
-    renderEpGrid(); paintFav();
+    renderEpGrid();
     const t=document.querySelector('#epsPanel .etab'); if(t) t.click();
     const on2=$('#epGrid .eg.on'); if(on2) try{ on2.scrollIntoView({block:'center'}); }catch(e){}
   }
@@ -496,13 +491,6 @@ $('#epRanges').addEventListener('click', e=>{
   const b=e.target.closest('.erange'); if(!b) return;
   epPageIdx=Number(b.dataset.p)||0; renderEpGrid();
 });
-$('#actFav').onclick = (e)=>{ e.stopPropagation();
-  const id=String((detail&&(detail.guid||detail.id))||''); let fav={};
-  try{ fav=JSON.parse(localStorage.getItem('hh-film-fav')||'{}')||{}; }catch(err){}
-  if(fav[id]){ delete fav[id]; toast('已取消收藏'); } else { fav[id]=1; toast('已收藏'); }
-  try{ localStorage.setItem('hh-film-fav', JSON.stringify(fav)); }catch(err){}
-  paintFav();
-};
 $('#eshClose').onclick = ()=>epsMode(false);
 /* 面板内 tab：选集 / 简介 */
 document.querySelectorAll('#epsPanel .etab').forEach(b=>{

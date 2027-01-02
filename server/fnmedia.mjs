@@ -100,6 +100,8 @@ function mapItem(x) {
     year: (x.release_date || '').slice(0, 4),
     sub,
     watched: x.watched || 0,
+    ts: Number(x.ts) || 0,
+    date: x.air_date || x.release_date || '',
   }
 }
 
@@ -124,7 +126,14 @@ export async function fnLibItems(guid, page = 1, size = 60) {
       if (!list.length || out.length >= total) break
       p++
     }
+    /* 展示排序：新入库优先（ts 倒序） */
     return out.filter(x => x.type !== 'Episode' && x.type !== 'Season').map(mapItem)
+      .sort((a, b) => {
+        /* 优先新入库/最新：先按日期倒序，其次入库时间戳，最后保持原顺序 */
+        const da = String(a.date || ''), db = String(b.date || '')
+        if (da !== db) return db.localeCompare(da)
+        return (b.ts || 0) - (a.ts || 0)
+      })
   })
   const start = (page - 1) * size
   return { total: all.length, list: all.slice(start, start + size) }

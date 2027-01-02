@@ -293,7 +293,13 @@ async function getJ(url){ const r=await fetch(url); const d=await r.json().catch
 /* ---------- 列表 ---------- */
 function renderChips(){
   $('#chips').innerHTML = [`<button class="chip${curTid===''?' on':''}" data-tid="">全部</button>`]
+    .concat([`<button class="chip${curTid==='__fav__'?' on':''}" data-tid="__fav__">★ 收藏</button>`])
     .concat(classes.map(c=>`<button class="chip${curTid===c.id?' on':''}" data-tid="${esc(c.id)}">${esc(c.name)}</button>`)).join('');
+}
+/* 收藏列表（本地） */
+function favList(){
+  let m={}; try{ m=JSON.parse(localStorage.getItem('hh-drama-fav')||'{}')||{}; }catch(e){}
+  return Object.keys(m).filter(k=>k && k!=='cnt').map(k=>({ id:k, title:(m[k]&&m[k].title)||'未命名', cover:(m[k]&&m[k].cover)||'', remarks:'已收藏' }));
 }
 $('#chips').addEventListener('click', e=>{
   const b = e.target.closest('.chip'); if(!b) return;
@@ -312,6 +318,12 @@ function renderItems(){
 async function loadList(){
   if(loading) return; loading = true;
   try{
+    /* 收藏筛选：本地收藏列表，不走接口 */
+    if(curTid === '__fav__'){
+      const fv = favList();
+      items = page===1 ? fv : items;
+      hasMore = false; renderItems(); return;
+    }
     let u;
     if(kw) u = `${API}/search?q=${encodeURIComponent(kw)}&page=${page}`;
     else if(curTid) u = `${API}/category?tid=${encodeURIComponent(curTid)}&page=${page}`;
@@ -473,7 +485,8 @@ $('#eshClose').onclick = ()=>epsMode(false);
 $('#actFav').onclick = (e)=>{ e.stopPropagation();
   const id=(detail&&detail.id)||''; let fav={};
   try{ fav=JSON.parse(localStorage.getItem('hh-drama-fav')||'{}')||{}; }catch(err){}
-  if(fav[id]){ delete fav[id]; toast('已取消收藏'); } else { fav[id]=1; toast('已收藏'); }
+  if(fav[id]){ delete fav[id]; toast('已取消收藏'); }
+  else { fav[id]={ title:(detail&&detail.title)||'', cover:(detail&&detail.cover)||'', at:Date.now() }; toast('已收藏'); }
   try{ localStorage.setItem('hh-drama-fav', JSON.stringify(fav)); }catch(err){}
   paintFav();
 };
