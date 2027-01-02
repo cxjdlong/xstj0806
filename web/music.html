@@ -65,6 +65,8 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .srow .sm b{display:block;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .srow .sm span{display:block;font-size:10px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .srow .lk{border:0;background:transparent;padding:2px;cursor:pointer;color:#c3cad6;flex:none}
+.srow .ap{border:0;background:transparent;padding:2px;cursor:pointer;color:#c3cad6;flex:none;margin-left:4px}
+.srow .ap svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .srow .lk svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9}
 .srow .lk.on{color:#ef4444}
 .srow .lk.on svg{fill:#ef4444;stroke:#ef4444}
@@ -187,6 +189,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   <div class="quick" id="quickRow">
     <button class="qp" id="qLiked"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4.6-7 9-7 9z"/></svg>我的收藏</button>
     <button class="qp" id="qRecent"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>最近播放</button>
+    <button class="qp" id="qPl"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/><path d="M17 15v4M15 17h4"/></svg>本地歌单</button>
     <button class="qp" id="qQueue"><svg viewBox="0 0 24 24"><path d="M4 7h11M4 12h11M4 17h7"/><path d="M17 14l4 2.5-4 2.5z"/></svg>播放列表</button>
   </div>
 
@@ -312,6 +315,67 @@ async function openChart(id){
 
 /* ---------- 歌曲（右栏） ---------- */
 let favTab='songs';
+/* ---------- 本地歌单（不需要飞牛账号，纯本机 localStorage） ---------- */
+let localPls=store.get('hh-playlists',[])||[];
+if(!Array.isArray(localPls)) localPls=[];
+let plView=false, plMode=null;
+function saveLocalPls(){ store.set('hh-playlists', localPls); }
+function newLocalPl(song){
+  const name=prompt('新建歌单名称'); if(!name||!name.trim()) return;
+  const p={id:'pl'+Date.now().toString(36), name:name.trim(), songs:[]};
+  if(song) p.songs.push(song);
+  localPls.unshift(p); saveLocalPls();
+  toast(song?('已新建歌单「'+p.name+'」并加入'):('已新建歌单「'+p.name+'」'));
+  if(plView) renderLocalPlList(); else renderSongs();
+}
+function addToLocalPl(song, id){
+  const p=localPls.find(x=>x.id===id); if(!p||!song) return;
+  if(p.songs.some(x=>normSongKey(x)===normSongKey(song))){ toast('这首歌已在「'+p.name+'」里'); return; }
+  p.songs.push(song); saveLocalPls(); toast('已加入「'+p.name+'」');
+  if(plMode===id){ curList=p.songs.slice(); setHead(p.name, p.songs.length); renderSongs(); }
+}
+function pickPlaylistFor(song){
+  if(!song) return;
+  $('shTitle').textContent='加入本地歌单';
+  $('shBody').innerHTML=(localPls.length? localPls.map((p,i)=>`<button class="libmore" data-plpick="${i}" style="margin:0 0 8px">${esc(p.name)} · ${p.songs.length} 首</button>`).join('') : '<div class="libempty">还没有本地歌单</div>')
+    + `<button class="libmore" id="plNew2" style="background:#eaf2ff;color:#2563eb">＋ 新建歌单</button>`;
+  $('shBody').querySelectorAll('[data-plpick]').forEach(b=>{ b.onclick=()=>{ addToLocalPl(song, localPls[Number(b.dataset.plpick)].id); closeSheet(); }; });
+  $('plNew2').onclick=()=>{ closeSheet(); newLocalPl(song); };
+  openSheet();
+}
+function showPlaylists(){
+  clearQuick(); $('qPl').classList.add('on'); setTwoCol(true); likedMode=false; fnMode=false; plView=true; plMode=null;
+  setHead('本地歌单', localPls.length); renderFavBtn();
+  $('chartsCol').querySelectorAll('.ch').forEach(b=>b.classList.remove('on'));
+  $('songsCol').scrollTop=0; renderLocalPlList();
+}
+function renderLocalPlList(){
+  $('songsList').innerHTML=`<button class="libmore" id="plNewBtn" style="margin:0 0 10px">＋ 新建歌单</button>`
+    + (localPls.length? localPls.map((p,i)=>`<div class="favrow">
+        <div class="fi" data-plopen="${i}"><b>${esc(p.name)}</b><span>${p.songs.length} 首</span></div>
+        <button class="fbtn2" data-plplay="${i}">▶ 播放</button>
+        <button class="fbtn2 del" data-pldel="${i}">删除</button>
+      </div>`).join('') : '<div class="empty">还没有本地歌单<br>点上面 ＋ 新建，或在歌曲行点 ＋ 加进来</div>');
+  const nb=$('plNewBtn'); if(nb) nb.onclick=()=>newLocalPl(null);
+}
+function openLocalPl(id){
+  const p=localPls.find(x=>x.id===id); if(!p) return;
+  plView=false; plMode=id; curList=p.songs.slice(); setHead(p.name, p.songs.length); renderSongs();
+}
+function renderPlSongs(){
+  const p=localPls.find(x=>x.id===plMode);
+  if(!p){ plMode=null; renderSongs(); return; }
+  if(!p.songs.length){ $('songsList').innerHTML=`<div class="empty">「${esc(p.name)}」还没有歌<br>在榜单 / 收藏里点歌曲右边的 ＋ 加进来</div>`; return; }
+  $('songsList').innerHTML=`<button class="libmore" id="plPlayAll" style="margin:0 0 10px">▶ 播放全部（${p.songs.length} 首）</button>`
+    + p.songs.map((t,i)=>{
+      const playing = curSong && String(curSong.songmid)===String(t.songmid);
+      return `<div class="srow${playing?' playing':''}" data-i="${i}">
+        <div class="sm"><b>${playing?'<span class="pl">▶</span>':''}${esc(t.name)}</b><span>${esc(t.singer||'')}</span></div>
+        <button class="ap" data-plrm="${i}" aria-label="移出歌单"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>`;
+    }).join('');
+  const pa=$('plPlayAll'); if(pa) pa.onclick=()=>playQueue(p.songs.slice(),0);
+}
 /* 同步状态：hh-fnos-sync = { fav:{guid,name,at}, charts:{'src:id':{guid,name,at}} } */
 function getSync(){ try{ return JSON.parse(localStorage.getItem('hh-fnos-sync')||'{}')||{}; }catch(e){ return {}; } }
 function setSync(o){ try{ localStorage.setItem('hh-fnos-sync', JSON.stringify(o||{})); }catch(e){} }
@@ -406,6 +470,8 @@ function renderSongs(){
   if(fnMode){ renderFnTracks(); return; }
   if(likedMode && favTab==='charts'){ renderFavCharts(); return; }
   if(likedMode && favTab==='fn'){ renderFnPlaylists(); return; }
+  if(plView){ renderLocalPlList(); return; }
+  if(plMode){ renderPlSongs(); return; }
   /* 收藏歌曲：每次都用 liked 现算（避免删除/新增后 curList 还是旧快照，列表显示错乱） */
   if(likedMode && favTab==='songs'){ curList=liked.slice(); setHead('我的收藏', liked.length); }
   const pre = likedMode ? likedHeadHtml() : '';
@@ -416,6 +482,7 @@ function renderSongs(){
     return `<div class="srow${playing?' playing':''}" data-i="${i}">
       <div class="sm"><b>${playing?'<span class="pl">▶</span>':''}${esc(t.name)}</b><span>${esc(t.singer)}</span></div>
       <button class="lk${isLiked?' on':''}" data-lk="${i}" aria-label="喜欢"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4.6-7 9-7 9z"/></svg></button>
+      <button class="ap" data-ap="${i}" aria-label="加入歌单"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>`;
   }).join('');
 }
@@ -458,10 +525,8 @@ function toggleLike(song){
   if(i>=0){ toast('已在收藏里，不重复添加'); renderSongs(); return; }
   liked.unshift(song);
   store.set('hh-liked',liked); renderSongs();
-  if(fAutoPl){
-    if(!fUser){ toast('已收藏（还没登录飞牛账号，没进歌单，点这里登录）'); setTimeout(()=>{ try{ openSet(); }catch(e){} }, 600); }
-    else { toast('已加入我的收藏'); likeToPlaylist(song, true); }
-  } else toast('已加入我的收藏');
+  if(fAutoPl && fUser){ toast('已加入我的收藏'); likeToPlaylist(song, true); }
+  else toast('已加入我的收藏（本地）');
   if(fAuto) nasImportSongs([song]);
 }
 /* 加载时把历史重复收藏去重（同歌名+歌手只留一条） */
@@ -545,12 +610,25 @@ $('songsCol').addEventListener('click',e=>{
   if(fnpl){ playFnPlaylist(Number(fnpl.dataset.fnplay)); return; }
   const fnopen=e.target.closest('[data-fnopen]');
   if(fnopen){ playFnPlaylist(Number(fnopen.dataset.fnopen)); return; }
+  const ap=e.target.closest('.ap');
+  if(ap){
+    e.stopPropagation();
+    if(ap.dataset.plrm!=null){
+      const p=localPls.find(x=>x.id===plMode); if(p){ p.songs.splice(Number(ap.dataset.plrm),1); saveLocalPls(); curList=p.songs.slice(); setHead(p.name, p.songs.length); renderSongs(); toast('已移出歌单'); }
+      return;
+    }
+    if(ap.dataset.ap!=null) pickPlaylistFor(curList[Number(ap.dataset.ap)]);
+    return;
+  }
+  const plopen=e.target.closest('[data-plopen]'); if(plopen){ openLocalPl(localPls[Number(plopen.dataset.plopen)].id); return; }
+  const plplay=e.target.closest('[data-plplay]'); if(plplay){ const p=localPls[Number(plplay.dataset.plplay)]; if(p){ if(!p.songs.length){ toast('歌单是空的'); return; } playQueue(p.songs.slice(),0); } return; }
+  const pldel=e.target.closest('[data-pldel]'); if(pldel){ const i=Number(pldel.dataset.pldel); const p=localPls[i]; if(p && confirm('删除本地歌单「'+p.name+'」？（只删歌单，收藏和曲库不受影响）')){ localPls.splice(i,1); saveLocalPls(); setHead('本地歌单', localPls.length); renderLocalPlList(); toast('已删除歌单'); } return; }
   const lk=e.target.closest('.lk');
   if(lk){ e.stopPropagation(); toggleLike(curList[Number(lk.dataset.lk)]); return; }
   const row=e.target.closest('.srow');
   if(row) playQueue(curList, Number(row.dataset.i));
 });
-function clearQuick(){ $('quickRow').querySelectorAll('.qp').forEach(b=>b.classList.remove('on')); }
+function clearQuick(){ $('quickRow').querySelectorAll('.qp').forEach(b=>b.classList.remove('on')); plView=false; plMode=null; }
 /* 我的收藏/最近播放/播放列表：隐藏榜单列，变成 音源栏 + 歌曲列表 两栏 */
 function setTwoCol(on){
   const c=document.querySelector('.bcharts');
@@ -590,6 +668,7 @@ function showQueue(){
 $('qLiked').onclick=showLiked;
 $('qRecent').onclick=showRecent;
 $('qQueue').onclick=showQueue;
+$('qPl').onclick=showPlaylists;
 $('searchInput').addEventListener('input',e=>{
   const v=e.target.value; clearTimeout(searchTimer);
   if(!v.trim()) return;
@@ -616,7 +695,7 @@ function openSet(){
     ${fUser?`<div class="frow" style="margin-top:-2px"><label></label><span class="logstate" style="flex:1;font-size:12.5px;color:#18a957;font-weight:600">已登录：${esc(fUser)}</span><button class="fbtn2" id="setLogout" style="padding:8px 10px">退出登录</button></div>`:''}
     <div class="swrow"><span>收藏时自动进飞牛歌单「我的收藏」</span><label class="switch"><input type="checkbox" id="setAutoPl" ${fAutoPl?'checked':''}><i></i></label></div>
     <div class="swrow"><span>收藏时同时下载到飞牛音乐</span><label class="switch"><input type="checkbox" id="setAuto" ${fAuto?'checked':''}><i></i></label></div>
-    <div class="tip">两个开关点一下立即生效并存好：「进歌单」= 点爱心时这首直接进飞牛歌单「我的收藏」（曲库已有直接加，没有的后台下载完自动入单，默认开）；「同时下载」= 另外把这歌下载进 NAS 曲库。没登录飞牛账号时点收藏会提醒你登录。<br>登录飞牛账号后：我的收藏可「⇩ 同步到飞牛」变成飞牛歌单（本地会显示「✓ 已同步」，点「取消同步」会删掉飞牛那个歌单，曲库文件不删）；收藏的榜单同理；「飞牛歌单」页签可直接播放飞牛上的歌单。</div>`;
+    <div class="tip">两个开关点一下立即生效并存好：「进歌单」= 点爱心时这首直接进飞牛歌单「我的收藏」（曲库已有直接加，没有的后台下载完自动入单，默认开）；「同时下载」= 另外把这歌下载进 NAS 曲库。<br>没有飞牛账号也能用：收藏、本地歌单（音乐页「本地歌单」可新建/加歌/播放）全部存在手机本地。<br>登录飞牛账号后：我的收藏可「⇩ 同步到飞牛」变成飞牛歌单（本地会显示「✓ 已同步」，点「取消同步」会删掉飞牛那个歌单，曲库文件不删）；收藏的榜单同理；「飞牛歌单」页签可直接播放飞牛上的歌单。</div>`;
   $('setLogin').onclick=async()=>{
     const nm=$('setUser').value.trim();
     if(!nm){ toast('请输入飞牛音乐账号'); return; }
@@ -635,7 +714,7 @@ function openSet(){
   $('setAutoPl').onchange=()=>{
     fAutoPl=$('setAutoPl').checked;
     store.set('hh-fnos-autopl', fAutoPl?'1':'0');
-    if(fAutoPl && !fUser){ toast('已开启，但还没登录飞牛账号，进不了歌单——先在上面登录'); }
+    if(fAutoPl && !fUser){ toast('已开启：没登录飞牛时收藏只存本地，登录后会自动进歌单'); }
     else toast(fAutoPl?'已开启：收藏时自动进飞牛歌单「我的收藏」':'已关闭：收藏不自动进歌单');
   };
   $('setAuto').onchange=()=>{
