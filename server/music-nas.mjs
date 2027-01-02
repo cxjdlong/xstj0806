@@ -350,7 +350,7 @@ export async function nasPlaylist(username, playlistName, items) {
 }
 
 async function runPlaylistTask(t, it, tok) {
-  t.status = 'running'; saveTasks()
+  t.status = 'running'; t.attempts = (t.attempts || 0) + 1; saveTasks()
   const playlistGuid = t.playlistGuid
   try {
     const c = await searchMdlBest(it.name, it.singer)
@@ -378,8 +378,49 @@ async function runPlaylistTask(t, it, tok) {
 export async function nasTasks(username) {
   const items = [...tasks.values()].sort((a, b) => b.created - a.created).slice(0, 80)
     .map(t => ({ id: t.id, status: t.status, title: t.title, artist: t.artist, error: t.error || '',
+      attempts: t.attempts || 0,
       playlist: t.playlistName || '', playlistGuid: t.playlistGuid || '', username: t.username || '' }))
   return { ok: true, items }
+}
+
+/** 补下失败任务：attempts < maxAttempts 的自动重试；force=true 则清零计数全部重试 */
+export async function nasRetryFailed(username, { force = false, maxAttempts = 3 } = {}) {
+  const uname = String(username || '').trim()
+  if (!uname) throw new Error('缺少账号')
+  const tok = userToken(uname) || FNOS_TOKEN
+  if (!tok) throw new Error('请先在音乐设置里登录飞牛音乐账号')
+  const busy = new Set([...tasks.values()]
+    .filter(t => t.status === 'queued' || t.status === 'running')
+    .map(t => (t.playlistGuid || '') + '|' + norm2(t.title)))
+  let queued = 0, kept = 0, skipped = 0
+  for (const t of [...tasks.values()]) {
+    if (t.status !== 'failed') continue
+    if (t.username && t.username !== uname) continue
+    if (!force && (t.attempts || 0) >= maxAttempts) { kept++; continue }
+    const k = (t.playlistGuid || '') + '|' + norm2(t.title)
+    if (busy.has(k)) { skipped++; continue }
+    busy.add(k)
+    if (force) t.attempts = 0
+    t.username = t.username || uname
+    t.status = 'queued'; t.error = ''
+    saveTasks()
+    enqueueTask(t, { name: t.title, singer: t.artist }, tok)
+    queued++
+  }
+  return { ok: true, queued, stillFailed: kept, skipped }
+}
+
+/** 停止重试：删掉失败任务（之后不再提示、不再自动补） */
+export function nasDismissFailed(username) {
+  const uname = String(username || '').trim()
+  let removed = 0
+  for (const t of [...tasks.values()]) {
+    if (t.status !== 'failed') continue
+    if (uname && t.username && t.username !== uname) continue
+    tasks.delete(t.id); removed++
+  }
+  if (removed) saveTasks()
+  return { ok: true, removed }
 }
 
 

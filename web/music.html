@@ -142,6 +142,12 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   background:linear-gradient(90deg,#eef4ff,#f7fbff);box-shadow:inset 0 0 0 1px #dbe7ff;font-size:12px;font-weight:700;color:#2563eb}
 .dlbar.show{display:flex}
 .dlbar .spin{width:13px;height:13px;border-radius:50%;border:2px solid #b6d0fb;border-top-color:#2563eb;animation:dlspin .8s linear infinite;flex:none}
+.dlbar:not(.working) .spin{display:none}
+.dlbar .act{display:none;gap:6px;flex:none}
+.dlbar .act.show{display:flex}
+.dlbar .act button{border:0;border-radius:9px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit}
+.dlbar .act .go{background:#2563eb;color:#fff}
+.dlbar .act .stop{background:#eef2f8;color:#5b6472}
 @keyframes dlspin{to{transform:rotate(360deg)}}
 .dlbar .txt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dlbar .done{color:#18a957}
@@ -171,7 +177,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     <button class="tbtn" id="btnReload" aria-label="刷新"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg></button>
   </div>
 
-  <div class="dlbar" id="dlBar"><span class="spin"></span><span class="txt" id="dlTxt">飞牛后台下载中…</span><span class="prog"><i id="dlProg" style="width:0%"></i></span></div>
+  <div class="dlbar" id="dlBar"><span class="spin"></span><span class="txt" id="dlTxt">飞牛后台下载中…</span><span class="act" id="dlAct"><button class="go" id="dlGo">继续重试</button><button class="stop" id="dlStop">停止</button></span><span class="prog"><i id="dlProg" style="width:0%"></i></span></div>
 
   <div class="search">
     <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
@@ -399,6 +405,8 @@ function renderSongs(){
   if(fnMode){ renderFnTracks(); return; }
   if(likedMode && favTab==='charts'){ renderFavCharts(); return; }
   if(likedMode && favTab==='fn'){ renderFnPlaylists(); return; }
+  /* 收藏歌曲：每次都用 liked 现算（避免删除/新增后 curList 还是旧快照，列表显示错乱） */
+  if(likedMode && favTab==='songs'){ curList=liked.slice(); setHead('我的收藏', liked.length); }
   const pre = likedMode ? likedHeadHtml() : '';
   if(!curList.length){ $('songsList').innerHTML=pre+'<div class="empty">暂无歌曲</div>'; return; }
   $('songsList').innerHTML = pre + curList.map((t,i)=>{
@@ -757,11 +765,33 @@ async function cancelChartSync(i){
 /* ---------- 顶部下载/添加进度（轮询服务端任务） ---------- */
 let dlTimer=null, dlHadWork=false, dlDoneAt=0, dlPendMap={};
 let dlClientBusy='';   /* 网页侧正在提交同步/补全时先显示忙碌态 */
+let dlAutoTried=false; /* 本次打开页面是否已经自动补过一次历史失败 */
+async function dlRetryFailed(force){
+  try{
+    const r=await fetch('/api/music/nas/tasks/retry',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({username:fUser, force:!!force})}).then(r=>r.json());
+    if(r && r.ok){
+      toast(r.queued?('已开始重新下载 '+r.queued+' 首'):'没有可重试的任务');
+    } else toast('重试失败：'+((r&&r.error)||''));
+  }catch(e){ toast('重试失败'); }
+  clearTimeout(dlTimer); dlTimer=setTimeout(pollDl, 800);
+}
+async function dlStopFailed(){
+  try{
+    const r=await fetch('/api/music/nas/tasks/dismiss',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({username:fUser})}).then(r=>r.json());
+    if(r && r.ok && r.removed){ toast('已停止，不再提示失败的 '+r.removed+' 首'); dlHadWork=false; dlDoneAt=Date.now(); }
+  }catch(e){}
+  clearTimeout(dlTimer); dlTimer=setTimeout(pollDl, 300);
+}
+$('dlGo').onclick=()=>dlRetryFailed(true);
+$('dlStop').onclick=()=>dlStopFailed();
 async function pollDl(){
   try{
-    if(!fUser){ $('dlBar').classList.remove('show'); return; }
+    if(!fUser){ $('dlBar').classList.remove('show','working'); return; }
     if(dlClientBusy){
-      $('dlBar').classList.add('show');
+      $('dlBar').classList.add('show','working');
+      $('dlAct').classList.remove('show');
       $('dlTxt').innerHTML=dlClientBusy;
       $('dlProg').style.width='30%';
       clearTimeout(dlTimer); dlTimer=setTimeout(pollDl, 1500);
@@ -772,30 +802,61 @@ async function pollDl(){
     const queued=list.filter(x=>x.status==='queued').length;
     const running=list.filter(x=>x.status==='running').length;
     const work=queued+running;
+    const failedList=list.filter(x=>x.status==='failed');
+    const failed=failedList.length;
+    const hard=failedList.filter(x=>(x.attempts||0)>=3).length;
+    const soft=failed-hard;
     dlPendMap={};
     list.forEach(x=>{ if(x.status==='queued'||x.status==='running'){ const g=x.playlistGuid||''; if(g) dlPendMap[g]=(dlPendMap[g]||0)+1; } });
-    const bar=$('dlBar');
+    const bar=$('dlBar'), act=$('dlAct');
+    bar.classList.toggle('working', work>0);
     if(work>0){
       dlHadWork=true; dlDoneAt=0;
+      act.classList.remove('show');
       const total=work;
       const doneCnt=list.filter(x=>x.status==='done').length;
-      const failed=list.filter(x=>x.status==='failed').length;
       bar.classList.add('show');
       $('dlTxt').innerHTML='飞牛后台下载中 '+work+' 首'+(failed?(' <span class="fail">（失败 '+failed+'）</span>'):'')+(queued?('，排队 '+queued):'');
       $('dlProg').style.width=Math.round((doneCnt/(doneCnt+total||1))*100)+'%';
+    } else if(hard>0){
+      /* 多次失败（>=3 次）：让用户自己选继续还是停止 */
+      dlHadWork=false;
+      bar.classList.add('show');
+      act.classList.add('show');
+      $('dlTxt').innerHTML='<span class="fail">有 '+hard+' 首下载多次失败</span>';
+      $('dlProg').style.width='100%';
+    } else if(soft>0 && !dlAutoTried){
+      /* 历史失败：登录后自动补一次 */
+      dlAutoTried=true;
+      bar.classList.add('show');
+      $('dlTxt').innerHTML='有 '+soft+' 首历史失败，正在自动补下…';
+      $('dlProg').style.width='10%';
+      await fetch('/api/music/nas/tasks/retry',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({username:fUser, force:false})}).then(r=>r.json()).then(rr=>{
+          if(rr && rr.ok && rr.queued) toast('自动补下 '+rr.queued+' 首历史失败的歌曲');
+        }).catch(()=>{});
+      clearTimeout(dlTimer); dlTimer=setTimeout(pollDl, 1200);
+      return;
     } else if(dlHadWork && !dlDoneAt){
       dlDoneAt=Date.now();
-      const failed=list.filter(x=>x.status==='failed').length;
+      act.classList.remove('show');
       bar.classList.add('show');
       $('dlTxt').innerHTML='<span class="done">飞牛下载完成，已自动加入歌单'+(failed?('（失败 '+failed+' 首）'):'')+'</span>';
       $('dlProg').style.width='100%';
       if(likedMode && favTab==='fn') renderFnPlaylists();
     } else {
-      /* 空闲也保留一条细状态：登录了就有，随时能看到同步/下载状态 */
-      const failed=list.filter(x=>x.status==='failed').length;
+      /* 空闲：不转圈 */
+      act.classList.remove('show');
+      if(failed && !dlAutoTried){ /* 留给下一次走自动补分支 */ }
       bar.classList.add('show');
-      $('dlTxt').innerHTML='飞牛同步就绪'+(failed?(' <span class="fail">（历史失败 '+failed+' 首，可点「⇩ 补全」重下）</span>'):'')+(dlHadWork?' · 暂无下载任务':'');
-      $('dlProg').style.width='100%';
+      $('dlTxt').innerHTML='飞牛同步就绪'+(failed?(' <span class="fail">（'+failed+' 首失败，稍后自动补下）</span>'):'')+(dlHadWork?' · 暂无下载任务':'');
+      if(failed) $('dlTxt').innerHTML+=' <span class="act show" style="display:inline-flex"><button class="go" id="dlGo0">继续重试</button><button class="stop" id="dlStop0">停止</button></span>';
+      $('dlProg').style.width=failed?'30%':'100%';
+      if(failed){
+        const g0=$('dlGo0'), s0=$('dlStop0');
+        if(g0) g0.onclick=()=>dlRetryFailed(true);
+        if(s0) s0.onclick=()=>dlStopFailed();
+      }
     }
   }catch(e){}
   clearTimeout(dlTimer);

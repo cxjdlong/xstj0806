@@ -116,7 +116,7 @@ const store={
 const audio=$('audio');
 const MODES=['loop','one','shuffle'];
 const MODE_TXT={loop:'循环',one:'单曲',shuffle:'随机'};
-let playList=[],curIdx=-1,curSong=null,mode='loop',lyricLines=[],lyricIdx=-1,pausedByDrama=false,restoreAt=0,urlStamp=0,retryCount=0;
+let playList=[],curIdx=-1,curSong=null,mode='loop',lyricLines=[],lyricIdx=-1,pausedByDrama=false,restoreAt=0,urlStamp=0,retryCount=0,skipStreak=0;
 
 let bc=null;
 try{ bc=new BroadcastChannel('hh-audio'); }catch(e){}
@@ -303,6 +303,7 @@ async function playIdx(i,seekTo,nc){
       audio.src='/api/music/nas/stream?key='+encodeURIComponent(s.key);
       if(seekTo>0) audio.addEventListener('loadedmetadata',function once(){ audio.currentTime=seekTo; audio.removeEventListener('loadedmetadata',once); },{once:true});
       await audio.play().catch(()=>{});
+      skipStreak=0;
       saveState();
     }catch(e){ errHold=Date.now()+6000; $('miniSinger').textContent='播放失败：'+(e.message||''); }
     return;
@@ -320,17 +321,34 @@ async function playIdx(i,seekTo,nc){
     audio.src=r.url;
     if(seekTo>0) audio.addEventListener('loadedmetadata',function once(){ audio.currentTime=seekTo; audio.removeEventListener('loadedmetadata',once); },{once:true});
     await audio.play().catch(()=>{});
+    skipStreak=0;
     saveState();
   }catch(e){
+    if(stamp!==urlStamp) return;
     errHold = Date.now() + 6000;
     $('miniSinger').textContent='播放失败：'+(e.message||'');
     $('miniSinger').classList.remove('lr');
     if(!nc){ setTimeout(function(){ if(stamp===urlStamp) playIdx(curIdx, 0, true); }, 800); }
+    else if(playList.length>1 && skipStreak<5){
+      /* 这首歌拿不到链接：别让上一首继续响，直接跳到下一首（最多连跳 5 首） */
+      skipStreak++;
+      try{ audio.pause(); audio.removeAttribute('src'); audio.load(); }catch(_){}
+      $('miniSinger').textContent='这首歌放不了，自动下一首…';
+      setTimeout(function(){ if(stamp===urlStamp) playIdx(nextIndex(1)); }, 500);
+    } else {
+      try{ audio.pause(); }catch(_){}
+    }
   }
 }
 function nextIndex(dir){
   if(!playList.length) return -1;
-  if(mode==='shuffle') return Math.floor(Math.random()*playList.length);
+  if(mode==='shuffle'){
+    if(playList.length<=1) return curIdx;
+    let r=curIdx;
+    for(let k=0;k<12 && r===curIdx;k++) r=Math.floor(Math.random()*playList.length);
+    if(r===curIdx) r=(curIdx+1)%playList.length;
+    return r;
+  }
   return curIdx+dir;
 }
 function nextTrack(auto){
@@ -351,9 +369,16 @@ audio.addEventListener('pause',()=>{ setIcons(); saveState(); bcState(); });
 audio.addEventListener('ended',()=>{ nextTrack(true); });
 audio.addEventListener('error',()=>{
   if(!audio.src || !curSong) return;
-  if(retryCount<2){ retryCount++; playIdx(curIdx, audio.currentTime||0, true); return; }
+  if(retryCount<2){ retryCount++; playIdx(curIdx, 0, true); return; }
   errHold = Date.now() + 6000;
-  $('miniSinger').textContent='播放出错，换下一首试试';
+  try{ audio.pause(); audio.removeAttribute('src'); audio.load(); }catch(_){}
+  if(playList.length>1 && skipStreak<5){
+    skipStreak++;
+    $('miniSinger').textContent='播放出错，自动下一首…';
+    setTimeout(function(){ playIdx(nextIndex(1)); }, 500);
+  } else {
+    $('miniSinger').textContent='播放出错，换下一首试试';
+  }
 });
 audio.addEventListener('timeupdate',()=>{
   const pct=audio.duration?audio.currentTime/audio.duration*100:0;

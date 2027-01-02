@@ -8,7 +8,7 @@ import { getLx } from './lx.mjs'
 import { getNas } from './nas.mjs'
 import { getWeather } from './weather.mjs'
 import { chengduTraffic } from './traffic.mjs'
-import { nasImport, nasPlaylist, nasTasks, nasLibrary, nasLibraryDelete, nasLibraryDups, nasLibraryDedup, nasLogin, nasPlaylists, nasPlaylistTracks, nasPlaylistDelete, nasResolveKey, nasResolveByName } from './music-nas.mjs'
+import { nasImport, nasPlaylist, nasTasks, nasRetryFailed, nasDismissFailed, nasLibrary, nasLibraryDelete, nasLibraryDups, nasLibraryDedup, nasLogin, nasPlaylists, nasPlaylistTracks, nasPlaylistDelete, nasResolveKey, nasResolveByName } from './music-nas.mjs'
 
 const DRAMA_BASE = process.env.DRAMA_BASE || 'http://192.168.10.10:19131'
 
@@ -214,6 +214,19 @@ async function handleApi(req, res, url) {
     if (p === '/api/music/nas/tasks') {
       const out = await nasTasks(url.searchParams.get('username') || '')
       return sendJson(res, 200, out)
+    }
+    if (p === '/api/music/nas/tasks/retry') {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method' })
+      let body = {}
+      try { body = JSON.parse((await readBody(req)) || '{}') } catch (e) { return sendJson(res, 400, { ok: false, error: '参数错误' }) }
+      try { return sendJson(res, 200, await nasRetryFailed(body.username || '', { force: !!body.force })) }
+      catch (e) { return sendJson(res, 400, { ok: false, error: e.message || String(e) }) }
+    }
+    if (p === '/api/music/nas/tasks/dismiss') {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method' })
+      let body = {}
+      try { body = JSON.parse((await readBody(req)) || '{}') } catch (e) { return sendJson(res, 400, { ok: false, error: '参数错误' }) }
+      return sendJson(res, 200, nasDismissFailed(body.username || ''))
     }
 
     if (p.startsWith('/api/drama/')) {
