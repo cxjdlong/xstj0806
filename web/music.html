@@ -255,7 +255,8 @@ let favCharts=store.get('hh-fav-charts',[])||[];
 let likedMode=false;
 let fUser=store.get('hh-fnos-user','')||'';        /* 飞牛音乐账号（已验证，用于歌单/曲库管理） */
 let fAuto=store.get('hh-fnos-autodl','1')!=='0';   /* 收藏时同时下载到飞牛音乐 */
-let fAutoPl=store.get('hh-fnos-autopl','1')!=='0'; /* 收藏时自动加入飞牛歌单「我的收藏」（默认开） */
+let fAutoPl=store.get('hh-fnos-autopl','1')!=='0'; /* 收藏时自动加入飞牛歌单（默认开） */
+let fPlName=store.get('hh-fnos-autopl-name','我的收藏')||'我的收藏';   /* 收藏进哪个飞牛歌单（可指定） */
 
 if(inShell) window.addEventListener('message', e=>{
   const d=e.data||{};
@@ -693,7 +694,8 @@ function openSet(){
   $('shBody').innerHTML=`
     <div class="frow"><label>飞牛账号</label><input id="setUser" placeholder="飞牛音乐账号（可选）" value="${esc(fUser)}"><button class="fbtn2" id="setLogin" style="padding:9px 10px">${fUser?'重新验证':'验证登录'}</button></div>
     ${fUser?`<div class="frow" style="margin-top:-2px"><label></label><span class="logstate" style="flex:1;font-size:12.5px;color:#18a957;font-weight:600">已登录：${esc(fUser)}</span><button class="fbtn2" id="setLogout" style="padding:8px 10px">退出登录</button></div>`:''}
-    <div class="swrow"><span>收藏时自动进飞牛歌单「我的收藏」</span><label class="switch"><input type="checkbox" id="setAutoPl" ${fAutoPl?'checked':''}><i></i></label></div>
+    <div class="swrow"><span>收藏时自动进飞牛歌单</span><label class="switch"><input type="checkbox" id="setAutoPl" ${fAutoPl?'checked':''}><i></i></label></div>
+    <div class="frow"><label>收藏进哪个歌单</label><select id="setPlSel" style="flex:1;min-width:0;border:0;background:#f4f7fb;border-radius:11px;padding:10px 12px;font-size:13px;font-weight:600;color:#2b3546;font-family:inherit"></select></div>
     <div class="swrow"><span>收藏时同时下载到飞牛音乐</span><label class="switch"><input type="checkbox" id="setAuto" ${fAuto?'checked':''}><i></i></label></div>
     <div class="tip">两个开关点一下立即生效并存好：「进歌单」= 点爱心时这首直接进飞牛歌单「我的收藏」（曲库已有直接加，没有的后台下载完自动入单，默认开）；「同时下载」= 另外把这歌下载进 NAS 曲库。<br>没有飞牛账号也能用：收藏、本地歌单（音乐页「本地歌单」可新建/加歌/播放）全部存在手机本地。<br>登录飞牛账号后：我的收藏可「⇩ 同步到飞牛」变成飞牛歌单（本地会显示「✓ 已同步」，点「取消同步」会删掉飞牛那个歌单，曲库文件不删）；收藏的榜单同理；「飞牛歌单」页签可直接播放飞牛上的歌单。</div>`;
   $('setLogin').onclick=async()=>{
@@ -715,8 +717,35 @@ function openSet(){
     fAutoPl=$('setAutoPl').checked;
     store.set('hh-fnos-autopl', fAutoPl?'1':'0');
     if(fAutoPl && !fUser){ toast('已开启：没登录飞牛时收藏只存本地，登录后会自动进歌单'); }
-    else toast(fAutoPl?'已开启：收藏时自动进飞牛歌单「我的收藏」':'已关闭：收藏不自动进歌单');
+    else toast(fAutoPl?('已开启：收藏时自动进飞牛歌单「'+fPlName+'」'):'已关闭：收藏不自动进歌单');
   };
+  /* 收藏进哪个歌单：登录后把飞牛上的歌单列出来选（也可填新名字，不存在会自动建） */
+  (function(){
+    const sel=$('setPlSel'); if(!sel) return;
+    const opts=[]; const add=n=>{ if(n && !opts.includes(n)) opts.push(n); };
+    add(fPlName); add('我的收藏');
+    const paint=()=>{ sel.innerHTML=opts.map(n=>`<option value="${esc(n)}"${n===fPlName?' selected':''}>${esc(n)}</option>`).join('')+`<option value="__new__">＋ 新建歌单…</option>`; };
+    paint();
+    sel.onchange=()=>{
+      if(!sel.value){ paint(); return; }
+      if(sel.value==='__new__'){
+        const nm=prompt('输入飞牛歌单名字（不存在会自动新建）', fPlName);
+        if(!nm || !nm.trim()){ paint(); return; }
+        if(!opts.includes(nm.trim())) opts.push(nm.trim());
+        fPlName=nm.trim();
+      } else fPlName=sel.value;
+      store.set('hh-fnos-autopl-name', fPlName);
+      paint();
+      toast('收藏会进飞牛歌单「'+fPlName+'」');
+    };
+    if(fUser){
+      fetch('/api/music/nas/playlists?username='+encodeURIComponent(fUser)).then(r=>r.json()).then(r=>{
+        if(!r || !r.ok) return;
+        (r.items||[]).forEach(p=>{ if(p && p.name && !String(p.guid||'').startsWith('online:')) add(p.name); });
+        paint();
+      }).catch(()=>{});
+    }
+  })();
   $('setAuto').onchange=()=>{
     fAuto=$('setAuto').checked;
     store.set('hh-fnos-autodl', fAuto?'1':'0');
@@ -779,9 +808,9 @@ async function likeToPlaylist(song, silent){
   try{
     if(!silent) toast('正在加入飞牛歌单…');
     const r=await fetch('/api/music/nas/playlist',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({username:fUser, name:'我的收藏', items:[song]})}).then(r=>r.json());
+      body:JSON.stringify({username:fUser, name:fPlName, items:[song]})}).then(r=>r.json());
     if(!r.ok) throw new Error(r.error||'失败');
-    const st=getSync(); st.fav={guid:r.playlistGuid||'', name:r.playlistName||'我的收藏', at:Date.now()}; setSync(st);
+    const st=getSync(); st.fav={guid:r.playlistGuid||'', name:r.playlistName||fPlName, at:Date.now()}; setSync(st);
     if(!silent) toast('已进飞牛歌单「'+r.playlistName+'」：新增 '+r.added+' 首，已有 '+r.existing+' 首');
     else if(r.downloading) toast('已加入飞牛歌单，后台下载中 '+r.downloading+' 首');
     if(likedMode && favTab==='songs') renderSongs();
@@ -795,9 +824,9 @@ async function makeFavPlaylist(){
   dlClientBusy='正在同步「我的收藏」到飞牛…'; pollDl();
   const btn=$('toFnPlaylist'); if(btn){ btn.disabled=true; btn.textContent='正在同步到飞牛…'; }
   try{
-    const r=await fetch('/api/music/nas/playlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:fUser, name:'我的收藏', items:liked})}).then(r=>r.json());
+    const r=await fetch('/api/music/nas/playlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:fUser, name:fPlName, items:liked})}).then(r=>r.json());
     if(!r.ok) throw new Error(r.error||'失败');
-    const st=getSync(); st.fav={guid:r.playlistGuid||'', name:r.playlistName||'我的收藏', at:Date.now()}; setSync(st);
+    const st=getSync(); st.fav={guid:r.playlistGuid||'', name:r.playlistName||fPlName, at:Date.now()}; setSync(st);
     toast('已同步飞牛歌单「'+r.playlistName+'」：新增 '+r.added+' 首，已有 '+r.existing+' 首'+(r.downloading?('，'+r.downloading+' 首后台下载中（下完会自动入单）'):''));
     renderSongs();
   }catch(e){ toast('同步失败：'+(e.message||'')); }
