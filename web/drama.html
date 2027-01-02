@@ -511,13 +511,21 @@ const _epcap=$('#epCap'); if(_epcap) _epcap.addEventListener('click', ()=>epsMod
   v.addEventListener('timeupdate', ()=>{
     try{
       const dur=v.duration||0;
-      if(dur>0) $('#pSeek').value = String(Math.round(v.currentTime/dur*1000));
+      if(dur>0 && !_pDrag) $('#pSeek').value = String(Math.round(v.currentTime/dur*1000));
       $('#pTime').textContent = fmtT(v.currentTime)+' / '+fmtT(dur);
     }catch(e){}
   });
-  $('#pSeek').addEventListener('input', ()=>{
-    try{ const dur=v.duration||0; if(dur>0) v.currentTime = dur * (Number($('#pSeek').value)/1000); }catch(e){}
-  });
+  /* 进度条拖动：拖动中不回写滑块，松手按拖动后的时间点播放 */
+  let _pDrag=false;
+  const ps=$('#pSeek');
+  ['pointerdown','touchstart','mousedown'].forEach(ev=>ps.addEventListener(ev, ()=>{ _pDrag=true; }, {passive:true}));
+  const pSeekTo=()=>{ try{ const dur=v.duration||0; if(dur>0){ v.currentTime = dur * (Number(ps.value)/1000); } }catch(e){} };
+  ps.addEventListener('input', ()=>{ _pDrag=true; pSeekTo(); });
+  ['change','pointerup','touchend','mouseup','pointercancel'].forEach(ev=>ps.addEventListener(ev, ()=>{
+    if(!_pDrag) return;
+    _pDrag=false; pSeekTo();
+    try{ if(v.paused) v.play().catch(()=>{}); }catch(e){}
+  }, {passive:true}));
 })();
 
 async function playEpisode(i, dir, seekTo){
@@ -621,11 +629,21 @@ $('#landExit').onclick = (e)=>{ e.stopPropagation(); exitLand(); };
   window.__landShowCtl = showCtl;
   window.__landHideCtl = hideCtl;
   if($('#lPlay')) $('#lPlay').onclick=(e)=>{ e.stopPropagation(); if(v.paused) v.play().catch(()=>{}); else v.pause(); showCtl(); };
-  if($('#lSeek')) $('#lSeek').addEventListener('input', ()=>{ try{ const d=v.duration||0; if(d>0) v.currentTime=d*(Number($('#lSeek').value)/1000); }catch(e){} });
+  let _lDrag=false;
+  const ls=$('#lSeek');
+  if(ls){
+    ['pointerdown','touchstart','mousedown'].forEach(ev=>ls.addEventListener(ev, ()=>{ _lDrag=true; }, {passive:true}));
+    const lSeekTo=()=>{ try{ const d=v.duration||0; if(d>0) v.currentTime=d*(Number(ls.value)/1000); }catch(e){} };
+    ls.addEventListener('input', ()=>{ _lDrag=true; lSeekTo(); });
+    ['change','pointerup','touchend','mouseup','pointercancel'].forEach(ev=>ls.addEventListener(ev, ()=>{
+      if(!_lDrag) return; _lDrag=false; lSeekTo();
+      try{ if(v.paused) v.play().catch(()=>{}); }catch(e){}
+    }, {passive:true}));
+  }
   v.addEventListener('timeupdate', ()=>{
     try{
       const d=v.duration||0;
-      if(d>0 && $('#lSeek')) $('#lSeek').value=String(Math.round(v.currentTime/d*1000));
+      if(d>0 && ls && !_lDrag) ls.value=String(Math.round(v.currentTime/d*1000));
       if($('#lTime')) $('#lTime').textContent=fmtT(v.currentTime)+' / '+fmtT(d);
     }catch(e){}
   });
