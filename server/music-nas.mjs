@@ -560,21 +560,67 @@ export async function nasLibraryDups(username = '') {
   return { ok: true, total: groups.reduce((n, x) => n + x.dups.length, 0), groups }
 }
 
+function sqlEsc2(s) { return String(s).replace(/'/g, "''").replace(/[\\%_]/g, m => '\\' + m) }
+function dbQuery2(sql) {
+  try {
+    const raw = execFileSync('sqlite3', ['-readonly', '-json', FNOS_DB, sql], { timeout: 8000 }).toString().trim()
+    return raw ? JSON.parse(raw) : []
+  } catch (e) { return [] }
+}
+/* 某个曲库文件（相对 key）在飞牛 DB 里对应的 track guid 列表 */
+function trackGuidsByKey(key) {
+  return dbQuery2(`SELECT t.guid AS tguid FROM track t JOIN audio_file af ON af.id = t.audio_file_id ` +
+    `WHERE af.path LIKE '%/${sqlEsc2(key)}' ESCAPE '\\'`)
+}
+/* 某个曲库文件被哪些飞牛歌单引用 */
+function playlistRefsByKey(key) {
+  return dbQuery2(`SELECT p.guid AS plguid, p.name AS plname, COALESCE(u.name,'') AS uname ` +
+    `FROM playlist_track pt JOIN playlist p ON p.id = pt.playlist_id JOIN track t ON t.id = pt.track_id ` +
+    `JOIN audio_file af ON af.id = t.audio_file_id LEFT JOIN user u ON u.id = pt.user_id ` +
+    `WHERE af.path LIKE '%/${sqlEsc2(key)}' ESCAPE '\\'`)
+}
+
+/** 一键去重：删重复文件前，先把引用它的歌单改指向保留的那首，避免歌单掉歌 */
 export async function nasLibraryDedup(username = '') {
   const { groups } = await nasLibraryDups(username)
   if (!groups) return { ok: false, code: 401, error: '请先在音乐设置里登录飞牛音乐账号' }
-  const removed = []
+  let removed = 0
   const skipped = []
+  const migrated = []
   for (const grp of groups) {
+    const keepKey = grp.keep.key
+    let keepGuids = null
     for (const d of grp.dups) {
       try {
-        const r = await nasLibraryDelete(d.key, true, username)
-        if (r.ok) removed.push(d.key)
-        else skipped.push({ key: d.key, error: r.error || '不允许删除' })
+        const refs = playlistRefsByKey(d.key)
+        if (refs.length) {
+          if (!keepGuids) keepGuids = trackGuidsByKey(keepKey).map(r => r.tguid).filter(Boolean)
+          if (!keepGuids || !keepGuids.length) {
+            skipped.push({ key: d.key, error: '保留的那首在飞牛曲库里还没索引，没动它' })
+            continue
+          }
+          let migOk = true
+          for (const r of refs) {
+            if (!r.plguid) continue
+            const tok = userToken(r.uname) || FNOS_TOKEN
+            try { await fnosAddTracks(tok, r.plguid, [keepGuids[0]]) }
+            catch (e) { migOk = false; skipped.push({ key: d.key, error: '歌单改指向失败（' + (r.plname || '') + '）：' + (e.message || e) }) }
+          }
+          if (!migOk) continue
+          migrated.push({ key: d.key, refs: refs.length })
+        }
+        const full = path.resolve(MUSIC_DIR, d.key)
+        if (!full.startsWith(path.resolve(MUSIC_DIR) + path.sep)) { skipped.push({ key: d.key, error: '非法路径' }); continue }
+        if (!fs.existsSync(full)) { skipped.push({ key: d.key, error: '文件不存在' }); continue }
+        fs.unlinkSync(full)
+        try { const lrc = full.replace(/\.[^.]+$/, '.lrc'); if (fs.existsSync(lrc)) fs.unlinkSync(lrc) } catch (e) {}
+        try { if (fs.readdirSync(path.dirname(full)).length === 0) fs.rmdirSync(path.dirname(full)) } catch (e) {}
+        removed++
       } catch (e) { skipped.push({ key: d.key, error: e.message || String(e) }) }
     }
   }
-  return { ok: true, removed: removed.length, skipped }
+  _libCache = { t: 0, list: null }
+  return { ok: true, removed, skipped, migrated }
 }
 
 /** 飞牛音乐的歌单列表（带曲目数，detail 里拿不到就用列表给的） */

@@ -1118,6 +1118,7 @@ async function libDedup(){
     const r=await fetch('/api/music/nas/library/dedup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:fUser})}).then(r=>r.json());
     if(!r.ok) throw new Error(r.error||'去重失败');
     let msg='已删除 '+r.removed+' 首重复';
+    if(r.migrated&&r.migrated.length) msg+='（'+r.migrated.length+' 个歌单已改指向保留的那首）';
     if(r.skipped&&r.skipped.length) msg+='，'+r.skipped.length+' 首跳过（'+r.skipped[0].error+'）';
     toast(msg); loadLib(1);
   }catch(e){ toast('去重失败：'+(e.message||'')); }
