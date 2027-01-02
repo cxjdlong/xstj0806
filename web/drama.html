@@ -105,6 +105,14 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .pbot .prow .epbar{flex:1;min-width:0}
 .pbot .pfs{flex:none;border:0;border-radius:12px;background:#1b1f27;color:#fff;font-size:12.5px;font-weight:700;padding:0 14px;cursor:pointer;font-family:inherit}
 /* 全屏（横屏）播放 */
+.landCtl{display:none}
+#viewDetail.land .landCtl{display:flex;position:absolute;left:0;right:0;bottom:0;align-items:center;gap:12px;
+  padding:14px 20px 16px;background:linear-gradient(0deg,rgba(0,0,0,.75),rgba(0,0,0,0));z-index:68;
+  opacity:0;transition:opacity .2s;pointer-events:none}
+#viewDetail.land .landCtl.show{opacity:1;pointer-events:auto}
+#viewDetail.land .landCtl button{border:0;background:transparent;color:#fff;font-size:16px;width:30px;height:30px;cursor:pointer;font-family:inherit;padding:0}
+#viewDetail.land .landCtl input[type=range]{flex:1;min-width:0;accent-color:#ff6a00;height:20px}
+#viewDetail.land .landCtl span{color:#fff;font-size:12px;font-weight:700;white-space:nowrap;opacity:.9}
 .landExit{display:none;position:absolute;right:14px;top:14px;z-index:70;border:0;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font-size:12px;font-weight:700;padding:7px 14px;cursor:pointer;font-family:inherit}
 #viewDetail.land{position:fixed;top:0;left:0;width:100vh;height:100vw;transform:rotate(90deg) translateY(-100%);transform-origin:top left;z-index:60;background:#000}
 #viewDetail.land .ptop,#viewDetail.land .pbot,#viewDetail.land .epsPanel,#viewDetail.land .pfull{display:none!important}
@@ -228,6 +236,11 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       </div>
     </div>
     <button class="landExit" id="landExit">退出全屏</button>
+    <div class="landCtl" id="landCtl">
+      <button id="lPlay" aria-label="播放/暂停">▶</button>
+      <input type="range" id="lSeek" min="0" max="1000" value="0" step="1">
+      <span id="lTime">0:00 / 00:00</span>
+    </div>
     <!-- 白底选集面板（红果 sheet） -->
     <div class="epsPanel" id="epsPanel" hidden>
       <div class="epHandle"></div>
@@ -480,6 +493,7 @@ $('#epGrid').addEventListener('click', e=>{
 });
 /* 点播放画面 → 播放/暂停（红果式）；选集胶囊 → 上方缩小 + 下方集数选择 */
 $('#pWrap').addEventListener('click', e=>{
+  if(typeof landed!=='undefined' && landed) return;   /* 横屏模式由全屏控制条逻辑处理 */
   if(e.target.closest('#pCtl')||e.target.closest('#btnClose')||e.target.closest('#btnNext')) return;
   const v=$('#video');
   if(v.paused) v.play().catch(()=>{}); else v.pause();
@@ -593,6 +607,37 @@ function exitLand(){
 $('#pFull').onclick = (e)=>{ e.stopPropagation(); goFull(); };
 { const ex=$('#pExp'); if(ex) ex.onclick = (e)=>{ e.stopPropagation(); const pd=$('#pDesc'); if(!pd) return; pd.classList.toggle('open'); ex.textContent = pd.classList.contains('open') ? '收起' : '展开'; }; }
 $('#landExit').onclick = (e)=>{ e.stopPropagation(); exitLand(); };
+/* 横屏全屏：默认不显示控制条，点屏幕下方出现（3 秒后自动隐藏） */
+(function(){
+  const ctl=$('#landCtl'), v=$('#video');
+  let hideT=null;
+  function showCtl(){
+    if(!ctl) return;
+    ctl.classList.add('show');
+    clearTimeout(hideT);
+    hideT=setTimeout(()=>{ if(!v.paused) ctl.classList.remove('show'); }, 3000);
+  }
+  function hideCtl(){ if(ctl){ ctl.classList.remove('show'); clearTimeout(hideT); } }
+  window.__landShowCtl = showCtl;
+  window.__landHideCtl = hideCtl;
+  if($('#lPlay')) $('#lPlay').onclick=(e)=>{ e.stopPropagation(); if(v.paused) v.play().catch(()=>{}); else v.pause(); showCtl(); };
+  if($('#lSeek')) $('#lSeek').addEventListener('input', ()=>{ try{ const d=v.duration||0; if(d>0) v.currentTime=d*(Number($('#lSeek').value)/1000); }catch(e){} });
+  v.addEventListener('timeupdate', ()=>{
+    try{
+      const d=v.duration||0;
+      if(d>0 && $('#lSeek')) $('#lSeek').value=String(Math.round(v.currentTime/d*1000));
+      if($('#lTime')) $('#lTime').textContent=fmtT(v.currentTime)+' / '+fmtT(d);
+    }catch(e){}
+  });
+  v.addEventListener('play', ()=>{ if($('#lPlay')) $('#lPlay').textContent='❚❚'; });
+  v.addEventListener('pause', ()=>{ if($('#lPlay')) $('#lPlay').textContent='▶'; });
+  /* 横屏时点画面 → 显示/隐藏控制条（3 秒自动隐藏） */
+  $('#pWrap').addEventListener('click', (e)=>{
+    if(!landed) return;
+    if(e.target.closest('#landCtl')||e.target.closest('#landExit')) return;
+    if(ctl && ctl.classList.contains('show')) hideCtl(); else showCtl();
+  });
+})();
 $('#btnClose').onclick = ()=>{ closePlayer(); closeDetail(); };
 { const _bn=$('#btnNext'); if(_bn) _bn.onclick = (e)=>{ e.stopPropagation(); playEpisode(epIdx+1); }; }   /* 下一集已移进 ⋮ 菜单 */
 let _recT=0;
