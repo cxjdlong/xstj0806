@@ -145,6 +145,7 @@ export async function fnDetail(guid) {
     guid: d.guid, title: d.title || d.tv_title || '', overview: d.overview || '',
     type: d.type, poster: imgUrl(d.posters, 500), backdrop: imgUrl(d.backdrops, 900),
     vote: vstr(d.vote_average), year: (d.release_date || '').slice(0, 4),
+    parent_guid: d.parent_guid || '',
     can_play: d.can_play, duration: d.duration || 0,
     seasons: [], none: [],
   }

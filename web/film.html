@@ -359,19 +359,24 @@ $('#homeScroll').addEventListener('scroll', e=>{
   const el = e.target;
   if(hasMore && !loading && el.scrollTop + el.clientHeight > el.scrollHeight - 200) loadItems();
 });
+let contList = [];
 async function loadContinue(){
   try{
     const d = await getJ('/api/film/continue');
     const list = (d.list || []).filter(x=>x.guid);
+    contList = list;
     if(!list.length){ $('#contWrap').hidden = true; return; }
     $('#contWrap').hidden = false;
-    $('#contRow').innerHTML = list.map(x=>`<div class="cc" data-g="${esc(x.guid)}">${esc(x.title)}</div>`).join('');
+    $('#contRow').innerHTML = list.map((x,i)=>`<div class="cc" data-i="${i}">${esc(x.title)}</div>`).join('');
   }catch(e){ $('#contWrap').hidden = true; }
 }
 $('#contRow').addEventListener('click', e=>{
   const c = e.target.closest('.cc'); if(!c) return;
-  /* 继续观看直接播：记录 guid 就是那一集/那部片的条目 guid */
-  playGuid(c.dataset.g, c.textContent || '');
+  /* 点历史观看 → 打开详情并自动续播（剧集走记录续播，电影直接播） */
+  const it = contList[Number(c.dataset.i)];
+  if(!it) return;
+  window.__contEpGuid = it.guid || '';       /* 记住要点的那一集，等剧集加载完按 guid 定位 */
+  openDetail(it.parent_guid || it.guid);
 });
 
 /* ---------- 详情 ---------- */
@@ -384,6 +389,7 @@ async function openDetail(guid){
   { const _ds=$('#detailScroll'); if(_ds) _ds.scrollTop = 0; }
   try{
     const d = await getJ('/api/film/item?guid=' + encodeURIComponent(guid));
+    if(d.type === 'Season' && d.parent_guid){ return openDetail(d.parent_guid); }   /* 点到的是季，回到整部剧 */
     detail = d;
     $('#dTitle').textContent = d.title || '';
     { const nm=$('#pName'); if(nm) nm.textContent = d.title || ''; }
@@ -401,6 +407,7 @@ async function openDetail(guid){
     } else {
       $('#dPlay').hidden = false;
       $('#dPlay').dataset.g = guid;
+      playGuid(guid, d.title || '');   /* 电影：直接开播 */
     }
   }catch(e){ $('#dTitle').textContent = '加载失败'; toast('加载失败：'+e.message); }
 }
@@ -417,8 +424,15 @@ async function loadEps(seasonGuid, autoResume){
     renderEps();
     if(autoResume && eps.length){
       const rec=fGetRec(String((detail&&(detail.guid||detail.id))||''));
-      const i=(rec && typeof rec.ep==='number' && rec.ep>=0 && rec.ep<eps.length) ? rec.ep : 0;
-      const seek=(rec && i===rec.ep) ? (Number(rec.t)||0) : 0;
+      let i=(rec && typeof rec.ep==='number' && rec.ep>=0 && rec.ep<eps.length) ? rec.ep : 0;
+      let seek=(rec && i===rec.ep) ? (Number(rec.t)||0) : 0;
+      /* 从「继续观看」进来的：按记住的那一集 guid 定位 */
+      const cg=window.__contEpGuid;
+      if(cg){
+        const k=eps.findIndex(x=>String(x.guid)===String(cg));
+        if(k>=0){ i=k; seek=0; }
+        window.__contEpGuid='';
+      }
       playEp(i, seek);
     }
   }catch(e){ $('#dEps').innerHTML = '<div class="empty">剧集加载失败</div>'; }
