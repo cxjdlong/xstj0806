@@ -434,6 +434,12 @@ $('#eps').addEventListener('click', e=>{
 });
 
 /* ---------- 播放（内嵌，红果短剧式：点播放器→上方缩小+下方选集；选完→收起+放大） ---------- */
+function hhPlay(v){
+  try{
+    const p=v.play();
+    if(p && p.catch) p.catch(()=>{ try{ v.muted=true; const p2=v.play(); if(p2&&p2.catch) p2.catch(()=>{}); }catch(e){} });
+  }catch(e){}
+}
 function fmtT(t){ t=Math.max(0, Math.floor(t||0)); const m=Math.floor(t/60), ss=t%60; return m+':'+String(ss).padStart(2,'0'); }
 /** 选集面板：红果白底 sheet（封面+剧名+集数 / 选集·简介 tab / 每30集一档 / 6列网格 / 底部收藏） */
 const EP_PAGE = 30;
@@ -445,9 +451,10 @@ function renderEpGrid(){
   if(epPageIdx < 0) epPageIdx = 0;
   if(epPageIdx >= total) epPageIdx = total - 1;
   /* 分档条：1-30 / 31-60 … */
+  const numOf = (ep, idx) => { const m = /(\d+)/.exec((ep && (ep.name||'')) || ''); return m ? Number(m[1]) : (idx+1); };
   $('#epRanges').innerHTML = Array.from({length: total}, (_,k)=>{
-    const a = k*EP_PAGE + 1, b = Math.min(list.length, (k+1)*EP_PAGE);
-    return `<button class="erange${k===epPageIdx?' on':''}" data-p="${k}">${a}-${b}</button>`;
+    const a = k*EP_PAGE, b = Math.min(list.length, a+EP_PAGE) - 1;
+    return `<button class="erange${k===epPageIdx?' on':''}" data-p="${k}">${numOf(list[a],a)}-${numOf(list[b],b)}</button>`;
   }).join('');
   const from = epPageIdx*EP_PAGE, to = Math.min(list.length, from+EP_PAGE);
   $('#epGrid').innerHTML = list.slice(from, to).map((ep,i)=>{
@@ -509,12 +516,12 @@ $('#pWrap').addEventListener('click', e=>{
   if(typeof landed!=='undefined' && landed) return;   /* 横屏模式由全屏控制条逻辑处理 */
   if(e.target.closest('#pCtl')||e.target.closest('#btnClose')||e.target.closest('#btnNext')) return;
   const v=$('#video');
-  if(v.paused) v.play().catch(()=>{}); else v.pause();
+  if(v.paused) hhPlay(v); else v.pause();
 });
 const _epcap=$('#epCap'); if(_epcap) _epcap.addEventListener('click', ()=>epsMode(true));
 (function(){
   const v=$('#video');
-  $('#pPlay').onclick = e=>{ e.stopPropagation(); if(v.paused) v.play().catch(()=>{}); else v.pause(); };
+  $('#pPlay').onclick = e=>{ e.stopPropagation(); if(v.paused) hhPlay(v); else v.pause(); };
   v.addEventListener('play', ()=>{ $('#pPlay').textContent='❚❚'; });
   ['playing','canplay','loadeddata'].forEach(ev=>v.addEventListener(ev, ()=>{ const pL=$('#pLoad'); if(pL) pL.hidden = true; }));
   v.addEventListener('waiting', ()=>{ const pL=$('#pLoad'); if(pL) pL.hidden = false; });
@@ -537,7 +544,7 @@ const _epcap=$('#epCap'); if(_epcap) _epcap.addEventListener('click', ()=>epsMod
   ['change','pointerup','touchend','mouseup','pointercancel'].forEach(ev=>ps.addEventListener(ev, ()=>{
     if(!_pDrag) return;
     _pDrag=false; pSeekTo();
-    try{ if(v.paused) v.play().catch(()=>{}); }catch(e){}
+    try{ if(v.paused) hhPlay(v); }catch(e){}
   }, {passive:true}));
 })();
 
@@ -573,7 +580,7 @@ async function playEpisode(i, dir, seekTo){
       const onMeta=()=>{ try{ v.currentTime = seekTo; }catch(e){} v.removeEventListener('loadedmetadata', onMeta); };
       v.addEventListener('loadedmetadata', onMeta);
     }
-    $('#video').play().catch(()=>{});
+    hhPlay($('#video'));
   }catch(e){ const pL=$('#pLoad'); if(pL) pL.hidden = true; toast('播放失败：'+e.message); }
 }
 function closePlayer(){
@@ -641,7 +648,7 @@ $('#landExit').onclick = (e)=>{ e.stopPropagation(); exitLand(); };
   function hideCtl(){ if(ctl){ ctl.classList.remove('show'); clearTimeout(hideT); } }
   window.__landShowCtl = showCtl;
   window.__landHideCtl = hideCtl;
-  if($('#lPlay')) $('#lPlay').onclick=(e)=>{ e.stopPropagation(); if(v.paused) v.play().catch(()=>{}); else v.pause(); showCtl(); };
+  if($('#lPlay')) $('#lPlay').onclick=(e)=>{ e.stopPropagation(); if(v.paused) hhPlay(v); else v.pause(); showCtl(); };
   let _lDrag=false;
   const ls=$('#lSeek');
   if(ls){
@@ -650,7 +657,7 @@ $('#landExit').onclick = (e)=>{ e.stopPropagation(); exitLand(); };
     ls.addEventListener('input', ()=>{ _lDrag=true; lSeekTo(); });
     ['change','pointerup','touchend','mouseup','pointercancel'].forEach(ev=>ls.addEventListener(ev, ()=>{
       if(!_lDrag) return; _lDrag=false; lSeekTo();
-      try{ if(v.paused) v.play().catch(()=>{}); }catch(e){}
+      try{ if(v.paused) hhPlay(v); }catch(e){}
     }, {passive:true}));
   }
   v.addEventListener('timeupdate', ()=>{
