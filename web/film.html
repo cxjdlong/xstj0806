@@ -74,7 +74,8 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .ptop .pepno{flex:1;text-align:center;color:#1b2230;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ptop .pmini{flex:none;border:0;height:30px;border-radius:999px;padding:0 11px;background:#f2f5fa;color:#3b4759;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}
 /* 播放页（红果式深色沉浸） */
-#viewDetail{position:relative;background:#16171a;color:#fff}
+#viewDetail{position:fixed;inset:0;z-index:60;background:#16171a;color:#fff;display:flex;flex-direction:column}
+#viewDetail[hidden]{display:none}
 .ptop{flex:none;display:flex;align-items:center;gap:10px;height:46px;padding:0 12px;background:rgba(16,17,20,.82);backdrop-filter:blur(10px);position:relative;z-index:4}
 .ptop .pback{width:30px;height:30px;border-radius:50%;border:0;background:transparent;color:#fff;font-size:22px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;font-family:inherit;flex:none}
 .ptop .pepno{color:#fff;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;text-align:center}
@@ -126,8 +127,10 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .pbot .pctl input[type=range]{flex:1;min-width:0;accent-color:#ff6a00;height:16px}
 .pbot .pctl #pTime{font-size:10.5px;opacity:.8;white-space:nowrap}
 /* 白底选集面板 */
-.epsPanel{position:absolute;left:0;right:0;bottom:0;top:26%;z-index:10;background:#fff;border-radius:18px 18px 0 0;
+.epsPanel{flex:none;max-height:62%;background:#fff;border-radius:16px 16px 0 0;
   display:flex;flex-direction:column;overflow:hidden;box-shadow:0 -10px 30px rgba(0,0,0,.35)}
+.pstage.sel .pwrap{flex:1;min-height:150px}
+.pstage.sel .pbot{display:none}   /* 选集展开时收起信息区, 把空间让给视频 */
 .epsPanel[hidden]{display:none}
 .epsPanel .epHandle{width:36px;height:4px;border-radius:99px;background:#e3e7ee;margin:8px auto 4px;flex:none}
 .epsPanel .eshHead{display:flex;align-items:center;gap:10px;padding:4px 14px 8px;flex:none}
@@ -144,7 +147,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .epsPanel .eranges::-webkit-scrollbar{display:none}
 .epsPanel .erange{flex:none;border:0;background:transparent;color:#8b95a6;font-size:12.5px;font-weight:700;padding:4px 0;cursor:pointer;font-family:inherit}
 .epsPanel .erange.on{color:#141b26}
-.epsPanel .epgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;padding:10px 14px 12px;overflow-y:auto;flex:1;align-content:start}
+.epsPanel .epgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;padding:8px 14px 10px;overflow-y:auto;flex:0 1 auto;min-height:0;align-content:start}
 .epsPanel .eg{border:0;border-radius:10px;background:#f5f6f9;color:#3b4759;font-size:12.5px;font-weight:700;
   padding:12px 2px;cursor:pointer;font-family:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .epsPanel .eg.on{background:#fff2e6;color:#ff6a00}
@@ -459,6 +462,7 @@ function paintFav(){
   const b=$('#actFav'); if(b) b.classList.toggle('on', !!fav[id]);
 }
 function epsMode(on){
+  try{ const stg=$('#pStage'); if(stg) stg.classList.toggle('sel', !!on); }catch(e){}
   const panel=$('#epsPanel');
   const list=epsList();
   if(on && (!list || !list.length)){ toast('没有剧集'); return; }
