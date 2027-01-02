@@ -256,7 +256,10 @@ let likedMode=false;
 let fUser=store.get('hh-fnos-user','')||'';        /* 飞牛音乐账号（已验证，用于歌单/曲库管理） */
 let fAuto=store.get('hh-fnos-autodl','1')!=='0';   /* 收藏时同时下载到飞牛音乐 */
 let fAutoPl=store.get('hh-fnos-autopl','1')!=='0'; /* 收藏时自动加入飞牛歌单（默认开） */
-let fPlName=store.get('hh-fnos-autopl-name','我的收藏')||'我的收藏';   /* 收藏进哪个飞牛歌单（可指定） */
+let fPlMap=store.get('hh-fnos-plnames',{})||{};   /* 每个飞牛账号各自的收藏目标歌单 {账号: 歌单名} */
+if(!fPlMap || typeof fPlMap!=='object') fPlMap={};
+let fPlName=fPlMap[fUser||'']||'我的收藏';   /* 收藏进哪个飞牛歌单（可指定，按账号隔离） */
+function setFPlName(n){ fPlName=n||'我的收藏'; fPlMap[fUser||'']=fPlName; store.set('hh-fnos-plnames', fPlMap); }
 
 if(inShell) window.addEventListener('message', e=>{
   const d=e.data||{};
@@ -378,8 +381,17 @@ function renderPlSongs(){
   const pa=$('plPlayAll'); if(pa) pa.onclick=()=>playQueue(p.songs.slice(),0);
 }
 /* 同步状态：hh-fnos-sync = { fav:{guid,name,at}, charts:{'src:id':{guid,name,at}} } */
-function getSync(){ try{ return JSON.parse(localStorage.getItem('hh-fnos-sync')||'{}')||{}; }catch(e){ return {}; } }
-function setSync(o){ try{ localStorage.setItem('hh-fnos-sync', JSON.stringify(o||{})); }catch(e){} }
+/* 同步状态按飞牛账号隔离：hh-fnos-sync = { 账号: {fav,charts} } */
+let _syncRaw=(function(){ try{ return JSON.parse(localStorage.getItem('hh-fnos-sync')||'{}')||{} }catch(e){ return {} } })();
+if(_syncRaw && (_syncRaw.fav||_syncRaw.charts)){   /* 老数据（不分账号）按当前登录账号归位 */
+  const mig={}; mig[fUser||'']=_syncRaw; _syncRaw=mig;
+  try{ localStorage.setItem('hh-fnos-sync', JSON.stringify(_syncRaw)) }catch(e){}
+}
+function getSync(){ return (_syncRaw && _syncRaw[fUser||'']) || {}; }
+function setSync(o){ if(!_syncRaw || typeof _syncRaw!=='object') _syncRaw={};
+  _syncRaw[fUser||'']=o||{};
+  try{ localStorage.setItem('hh-fnos-sync', JSON.stringify(_syncRaw)) }catch(e){}
+}
 function syncFav(){ return getSync().fav || null; }
 function syncCharts(){ return getSync().charts || {}; }
 function likedHeadHtml(){
@@ -706,12 +718,21 @@ function openSet(){
       const r=await fetch('/api/music/nas/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:nm})}).then(r=>r.json());
       if(!r.ok) throw new Error(r.error||'验证失败');
       fUser=r.user; store.set('hh-fnos-user', fUser); syncLibBtn();
+      fPlName=fPlMap[fUser||'']||'我的收藏';
+      try{ fnPls=[]; }catch(e){}
+      if(likedMode && favTab==='fn') renderFnPlaylists();
+      if(likedMode && favTab==='charts') renderFavCharts();
       toast('飞牛账号已验证：'+fUser);
       openSet();
     }catch(e){ toast('验证失败：'+(e.message||'')); b.disabled=false; b.textContent=fUser?'重新验证':'验证登录'; }
   };
   if($('setLogout')) $('setLogout').onclick=()=>{
-    fUser=''; store.set('hh-fnos-user',''); syncLibBtn(); openSet(); toast('已退出飞牛账号登录');
+    fUser=''; store.set('hh-fnos-user',''); syncLibBtn();
+    fPlName=fPlMap['']||'我的收藏';
+    try{ fnPls=[]; }catch(e){}
+    if(likedMode && favTab==='fn') renderFnPlaylists();
+    if(likedMode && favTab==='charts') renderFavCharts();
+    openSet(); toast('已退出飞牛账号登录');
   };
   $('setAutoPl').onchange=()=>{
     fAutoPl=$('setAutoPl').checked;
@@ -734,7 +755,7 @@ function openSet(){
         if(!opts.includes(nm.trim())) opts.push(nm.trim());
         fPlName=nm.trim();
       } else fPlName=sel.value;
-      store.set('hh-fnos-autopl-name', fPlName);
+      setFPlName(fPlName);
       paint();
       toast('收藏会进飞牛歌单「'+fPlName+'」');
     };
