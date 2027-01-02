@@ -87,6 +87,11 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .pstage{flex:1;min-height:0;display:flex;flex-direction:column;background:#0d0d10;position:relative}
 .pwrap{flex:none;display:flex;align-items:center;justify-content:center;background:#000;margin-top:6px}
 .pwrap video{width:100%;aspect-ratio:16/9;height:auto;object-fit:contain;background:#000;display:block}
+.pwrap .pload{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:8px;
+  color:#e9edf4;font-size:12px;font-weight:700;background:rgba(0,0,0,.45);padding:8px 14px;border-radius:999px;z-index:5;pointer-events:none}
+.pwrap .pload[hidden]{display:none}
+.pwrap .pload .sp{width:13px;height:13px;border-radius:50%;border:2px solid rgba(255,255,255,.28);border-top-color:#ff6a00;animation:pspin .8s linear infinite}
+@keyframes pspin{to{transform:rotate(360deg)}}
 .pwrap .hint{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);color:#fff;font-size:11px;
   background:rgba(0,0,0,.55);padding:5px 12px;border-radius:999px;opacity:0;transition:.2s;pointer-events:none;z-index:4;white-space:nowrap}
 .pwrap .hint.on{opacity:1}
@@ -98,6 +103,17 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .pbot .epbar{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;border-radius:12px;
   background:#1b1f27;color:#fff;font-size:12.5px;font-weight:700;padding:11px 14px;cursor:pointer;font-family:inherit}
 .pbot .epbar:after{content:'⌃';font-size:14px;color:#9aa5b6}
+.pbot .prow{display:flex;gap:8px;align-items:stretch}
+.pbot .prow .epbar{flex:1;min-width:0}
+.pbot .pfs{flex:none;border:0;border-radius:12px;background:#1b1f27;color:#fff;font-size:12.5px;font-weight:700;padding:0 14px;cursor:pointer;font-family:inherit}
+/* 全屏（横屏）播放 */
+.landExit{display:none;position:absolute;right:14px;top:14px;z-index:70;border:0;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font-size:12px;font-weight:700;padding:7px 14px;cursor:pointer;font-family:inherit}
+#viewDetail.land{position:fixed;top:0;left:0;width:100vh;height:100vw;transform:rotate(90deg) translateY(-100%);transform-origin:top left;z-index:60;background:#000}
+#viewDetail.land .ptop,#viewDetail.land .pbot,#viewDetail.land .epsPanel{display:none!important}
+#viewDetail.land .landExit{display:block}
+#viewDetail.land .pstage{padding:0;background:#000}
+#viewDetail.land .pwrap{width:100%;height:100%;margin:0;display:flex;align-items:center;justify-content:center}
+#viewDetail.land .pwrap video{width:100%;height:100%;aspect-ratio:auto;object-fit:contain}
 .pbot .pctl{display:flex;align-items:center;gap:8px;color:#fff;margin-top:10px}
 .pbot .pctl button{border:0;background:transparent;color:#fff;font-size:13px;width:24px;height:24px;cursor:pointer;font-family:inherit;padding:0}
 .pbot .pctl input[type=range]{flex:1;min-width:0;accent-color:#ff6a00;height:16px}
@@ -170,7 +186,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   <div class="view dark" id="viewDetail" hidden>
     <div class="ptop">
       <button class="pback" id="pBack" aria-label="返回">‹</button>
-      <span class="pepno" id="pEpNo"></span>
+      <span class="pepno" id="pTitleTop"></span>
       <span class="pgrow"></span>
       <button class="ptxt" id="btnRate" aria-label="倍速">倍速</button>
       <button class="ptxt" id="btnMore" aria-label="更多">⋮</button>
@@ -185,13 +201,16 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     <div class="pstage" id="pStage">
       <div class="pwrap" id="pWrap">
         <video id="video" playsinline webkit-playsinline preload="metadata"></video>
+        <div class="pload" id="pLoad"><span class="sp"></span>加载中…</div>
         <div class="hint" id="hint"></div>
       </div>
-      <button class="pfull" id="pFull">全屏观看</button>
       <div class="pbot">
         <div class="pname" id="pName"></div>
         <div class="psub" id="pSub"></div>
-        <button class="epbar" id="epCap">选集</button>
+        <div class="prow">
+          <button class="epbar" id="epCap">选集</button>
+          <button class="pfs" id="pFull">全屏</button>
+        </div>
         <div class="pctl" id="pCtl">
           <button id="pPlay" aria-label="播放/暂停">▶</button>
           <input type="range" id="pSeek" min="0" max="1000" value="0" step="1">
@@ -199,6 +218,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
         </div>
       </div>
     </div>
+    <button class="landExit" id="landExit">退出全屏</button>
     <!-- 白底选集面板（红果 sheet） -->
     <div class="epsPanel" id="epsPanel" hidden>
       <div class="epHandle"></div>
@@ -329,6 +349,7 @@ async function openDetail(guid){
     const d = await getJ('/api/film/item?guid=' + encodeURIComponent(guid));
     detail = d;
     $('#dTitle').textContent = d.title || '';
+    { const tt=$('#pTitleTop'); if(tt) tt.textContent = d.title || ''; }
     { const nm=$('#pName'); if(nm) nm.textContent = d.title || ''; }
       $('#dPoster').innerHTML = d.poster ? `<img src="${esc(d.poster)}" onerror="this.remove()">` : '';
     $('#dMeta').textContent = [d.year, d.type === 'TV' ? '剧集' : '电影'].filter(Boolean).join(' · ');
@@ -470,6 +491,9 @@ const _epcap=$('#epCap'); if(_epcap) _epcap.addEventListener('click', ()=>epsMod
   const v=$('#video');
   $('#pPlay').onclick = e=>{ e.stopPropagation(); if(v.paused) v.play().catch(()=>{}); else v.pause(); };
   v.addEventListener('play', ()=>{ $('#pPlay').textContent='❚❚'; });
+  ['playing','canplay','loadeddata'].forEach(ev=>v.addEventListener(ev, ()=>{ const pL=$('#pLoad'); if(pL) pL.hidden = true; }));
+  v.addEventListener('waiting', ()=>{ const pL=$('#pLoad'); if(pL) pL.hidden = false; });
+  v.addEventListener('error', ()=>{ const pL=$('#pLoad'); if(pL) pL.hidden = true; });
   v.addEventListener('pause', ()=>{ $('#pPlay').textContent='▶'; });
   v.addEventListener('ended', ()=>{ if(curEp >= 0 && curEp + 1 < curEps.length) playEp(curEp + 1); });
   let _ft=0;
@@ -505,10 +529,11 @@ function playEp(i, seekTo){
   const ep = eps[i];
   if (window.parent !== window) window.parent.postMessage({ type: 'hh-stop' }, '*');
   fSaveRec(i, seekTo || 0);
+  { const pL=$('#pLoad'); if(pL) pL.hidden = false; }   /* 拉地址/HLS 期间显示「加载中」 */
   const lbl = epLabel(ep, i);
   const nm = $('#pName'); if(nm) nm.textContent = (detail && detail.title) || '';
   const sb = $('#pSub'); if(sb) sb.textContent = lbl + ' · 全 ' + eps.length + ' 集';
-  const en = $('#pEpNo'); if(en) en.textContent = lbl;
+  { const tt=$('#pTitleTop'); if(tt) tt.textContent = (detail && detail.title) || ''; }
   const cap = $('#epCap'); if(cap) cap.textContent = '选集 · 共 ' + eps.length + ' 集';
   playGuid(ep.guid, ((detail && detail.title) || '') + ' · ' + lbl, seekTo || 0);
 }
@@ -517,7 +542,7 @@ async function playGuid(guid, title, seekTo){
   try{
     const d = await getJ('/api/film/play?guid=' + encodeURIComponent(guid));
     attachHls(d.hls, seekTo || 0);
-  }catch(e){ toast('取播放地址失败：'+e.message); }
+  }catch(e){ const pL=$('#pLoad'); if(pL) pL.hidden = true; toast('取播放地址失败：'+e.message); }
 }
 function attachHls(url, seekTo){
   const v = $('#video');
@@ -529,7 +554,7 @@ function attachHls(url, seekTo){
   v.pause(); v.removeAttribute('src'); v.load();
   if(window.Hls && Hls.isSupported()){
     hls = new Hls({ maxBufferLength: 30, enableWorker: true });
-    hls.on(Hls.Events.ERROR, (ev, data)=>{ if(data && data.fatal){ toast('播放出错：' + (data.details || '')); } });
+    hls.on(Hls.Events.ERROR, (ev, data)=>{ if(data && data.fatal){ const pL=$('#pLoad'); if(pL) pL.hidden = true; toast('播放出错：' + (data.details || '')); } });
     hls.loadSource(url); hls.attachMedia(v);
     v.play().catch(()=>{});
   } else if(v.canPlayType('application/vnd.apple.mpegurl')){
@@ -545,7 +570,7 @@ function destroyHls(){
 (function(){
   const rates=[1,1.25,1.5,2], b=$('#btnRate'); let ri=0;
   b.onclick=(e)=>{ e.stopPropagation(); ri=(ri+1)%rates.length; const r=rates[ri]; $('#video').playbackRate=r;
-    b.textContent=(r===1?'1.0':(r===1.25?'1.25':(r===1.5?'1.5':'2.0')))+'x'; };
+    b.textContent = (r===1) ? '倍速' : (r.toFixed(2).replace(/\.?0+$/,'')+'x'); };
 })();
 /* 顶栏：更多菜单 */
 (function(){
@@ -559,32 +584,28 @@ function destroyHls(){
     else if(a==='info'){ epsMode(true); const t=document.querySelector('#epsPanel .etab[data-t=info]'); if(t) t.click(); }
     else if(a==='next'){ if(curEp >= 0 && curEp + 1 < curEps.length) playEp(curEp + 1); else toast('已是最后一集'); }
     else if(a==='fs') goFull();
-    else if(a==='rot'){ const st=$('#pStage'); setLandscape(!(st&&st.classList.contains('land'))); }
+    else if(a==='rot'){ goFull(); }
   });
 })();
 { const _bn=$('#btnNext'); if(_bn) _bn.onclick = (e)=>{ e.stopPropagation(); if(curEp >= 0 && curEp + 1 < curEps.length) playEp(curEp + 1); else toast('已是最后一集'); }; }
-/* 全屏观看：真全屏（原生 WebView 用 onShowCustomView 铺满；浏览器用 Fullscreen API） */
+/* 全屏 = 横屏播放（横屏铺满+锁方向；再点/返回退出） */
+let landed=false;
 function goFull(){
-  const el=$('#video');
-  try{
-    if(el.webkitEnterFullscreen){ el.webkitEnterFullscreen(); return; }   /* 安卓 WebView / iOS：原生视频全屏，带系统控件 */
-    if(el.requestFullscreen){ el.requestFullscreen().catch(()=>{}); return; }
-    if($('#pWrap').requestFullscreen){ $('#pWrap').requestFullscreen().catch(()=>{}); return; }
-    toast('当前环境不支持全屏');
-  }catch(e){ toast('当前环境不支持全屏'); }
+  if(landed){ exitLand(); return; }
+  landed=true;
+  $('#viewDetail').classList.add('land');
+  try{ if(screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(()=>{}); }catch(e){}
+}
+function exitLand(){
+  landed=false;
+  $('#viewDetail').classList.remove('land');
+  try{ if(screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); }catch(e){}
 }
 $('#pFull').onclick = (e)=>{ e.stopPropagation(); goFull(); };
+$('#landExit').onclick = (e)=>{ e.stopPropagation(); exitLand(); };
 $('#pBack').onclick = (e)=>{ e.stopPropagation(); closePlayer(); closeDetail(); };
-function setLandscape(on){
-  const st = $('#pStage');
-  if(st) st.classList.toggle('land', !!on);
-  const b = $('#btnRot'); if(b) b.textContent = on ? '竖屏' : '横屏';
-  try{
-    if(on){ if(screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(()=>{}); }
-    else { if(screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); }
-  }catch(e){}
-}
-{ const _br=$('#btnRot'); if(_br) _br.onclick = (e)=>{ e.stopPropagation(); const st=$('#pStage'); setLandscape(!(st&&st.classList.contains('land'))); }; }   /* 横竖屏已移进 ⋮ 菜单 */
+function setLandscape(on){ if(on) goFull(); else exitLand(); }
+
 function closePlayer(){
   epsMode(false);
   const v = $('#video');
@@ -592,9 +613,10 @@ function closePlayer(){
   try{ v.pause(); }catch(e){}
   destroyHls();
   try{ v.removeAttribute('src'); v.load(); }catch(e){}
-  setLandscape(false);
+  try{ exitLand(); }catch(e){}
 }
 function pageSwipeBack(){
+  try{ if(landed){ exitLand(); return true; } }catch(e){}
   try{ if($('#pStage') && $('#pStage').classList.contains('sel')){ epsMode(false); return true; } }catch(e){}
   if(!$('#viewDetail').hidden){ closeDetail(); return true; }
   return false;
