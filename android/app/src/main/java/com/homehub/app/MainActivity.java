@@ -82,6 +82,7 @@ public class MainActivity extends Activity {
         handleAlarmIntent(getIntent());
 
         web = new WebView(this);
+        rootView = web;
         setContentView(web);
 
         WebSettings s = web.getSettings();
@@ -122,6 +123,34 @@ public class MainActivity extends Activity {
 
         try { web.getSettings().setGeolocationEnabled(true); } catch (Exception e) { }
         web.setWebChromeClient(new WebChromeClient() {
+            /* 视频全屏：网页 requestFullscreen / webkitEnterFullscreen 时把画面铺满窗口（含把控制栏显示出来） */
+            @Override
+            public void onShowCustomView(android.view.View view, CustomViewCallback callback) {
+                try {
+                    if (fullscreenView != null) { try { callback.onCustomViewHidden(); } catch (Exception e) { } return; }
+                    fullscreenCallback = callback;
+                    fullscreenView = view;
+                    try {
+                        if (fullscreenView.getParent() instanceof android.view.ViewGroup) {
+                            ((android.view.ViewGroup) fullscreenView.getParent()).removeView(fullscreenView);
+                        }
+                    } catch (Exception e) { }
+                    android.widget.FrameLayout root = new android.widget.FrameLayout(MainActivity.this);
+                    root.setBackgroundColor(android.graphics.Color.BLACK);
+                    root.addView(fullscreenView, new android.widget.FrameLayout.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+                    fullscreenRoot = root;
+                    setContentView(root);
+                    getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                } catch (Exception e) { }
+            }
+
+            @Override
+            public void onHideCustomView() {
+                try { exitFullscreen(); } catch (Exception e) { }
+            }
+
             @Override
             public void onGeolocationPermissionsShowPrompt(String origin, android.webkit.GeolocationPermissions.Callback cb) {
                 cb.invoke(origin, true, false);
@@ -493,10 +522,35 @@ public class MainActivity extends Activity {
     }
 
     private long lastBackTs = 0;
+    private android.view.View rootView = null;
+    private android.view.View fullscreenView = null;
+    private android.view.ViewGroup fullscreenRoot = null;
+    private WebChromeClient.CustomViewCallback fullscreenCallback = null;
+
+    /** 退出视频全屏，回到网页 */
+    private void exitFullscreen() {
+        try {
+            if (fullscreenView != null && fullscreenRoot != null) {
+                try { fullscreenRoot.removeView(fullscreenView); } catch (Exception e) { }
+                try {
+                    if (fullscreenView.getParent() instanceof android.view.ViewGroup) {
+                        ((android.view.ViewGroup) fullscreenView.getParent()).removeView(fullscreenView);
+                    }
+                } catch (Exception e) { }
+            }
+            fullscreenView = null;
+            fullscreenRoot = null;
+            setContentView(rootView);
+            if (web != null) { web.requestFocus(); }
+            try { fullscreenCallback.onCustomViewHidden(); } catch (Exception e) { }
+            fullscreenCallback = null;
+        } catch (Exception e) { }
+    }
     private boolean nasFlagInjected = false;
 
     @Override
     public void onBackPressed() {
+        if (fullscreenView != null) { exitFullscreen(); return; }   /* 视频全屏时返回键先退全屏 */
         if (web == null) { super.onBackPressed(); return; }
         /* 侧滑/返回键：只在当前板块内部返回（交给页面 pageSwipeBack），不跨板块回首页；
            在首页根目录时：2 秒内再按一次退出 App */

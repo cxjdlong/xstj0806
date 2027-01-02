@@ -60,9 +60,9 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .epcap:after{content:'›';font-size:15px;font-weight:700;line-height:1}
 /* 播放器（红果式全屏竖屏） */
 .pstage{flex:1;min-height:0;display:flex;flex-direction:column;background:#000;position:relative}
-.pwrap{position:relative;flex:1;min-height:0;background:#000;transition:height .22s ease}
+.pwrap{position:relative;flex:1;min-height:0;background:#000;transition:height .22s ease;display:flex;flex-direction:column}
 .pstage.sel .pwrap{flex:none;height:32vh}
-.pwrap video{width:100%;height:100%;object-fit:contain;background:#000;display:block}
+.pwrap video{flex:1;min-height:0;width:100%;height:auto;object-fit:contain;background:#000;display:block}
 .ptop{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;padding:10px 10px 16px;
   background:linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,0));z-index:3}
 .ptop .pback{position:static;width:32px;height:32px;border-radius:50%;border:0;background:rgba(0,0,0,.42);color:#fff;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;font-family:inherit}
@@ -73,16 +73,9 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .pmenu[hidden]{display:none}
 .pmenu button{border:0;background:transparent;color:#e8edf5;font-size:12.5px;font-weight:600;padding:9px 12px;border-radius:9px;text-align:left;cursor:pointer;font-family:inherit}
 .pmenu button:active{background:rgba(255,255,255,.1)}
-.pacts{position:absolute;right:8px;bottom:168px;z-index:3;display:flex;flex-direction:column;align-items:center;gap:2px}
-.pacts button{width:38px;height:38px;border:0;border-radius:50%;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;backdrop-filter:blur(4px)}
-.pacts button svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.pacts button.on svg{fill:#ff4d6d;stroke:#ff4d6d}
-.pacts button#actFav.on svg{fill:#ffd166;stroke:#ffd166}
-.pacts span{color:#fff;font-size:10px;font-weight:700;margin-bottom:8px;text-shadow:0 1px 3px rgba(0,0,0,.6)}
-.pfull{position:absolute;left:50%;transform:translateX(-50%);bottom:146px;z-index:3;border:0;border-radius:999px;
-  background:rgba(0,0,0,.45);color:#fff;font-size:11.5px;font-weight:700;padding:6px 14px;cursor:pointer;font-family:inherit;backdrop-filter:blur(4px)}
-.pbot{position:absolute;left:0;right:0;bottom:0;padding:14px 12px 12px;
-  background:linear-gradient(0deg,rgba(0,0,0,.78),rgba(0,0,0,.35) 55%,rgba(0,0,0,0));z-index:3}
+.pbot{position:relative;flex:none;padding:8px 12px 10px;background:#0b0e13;z-index:3}
+.pfull{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);z-index:3;border:0;border-radius:999px;
+  background:rgba(0,0,0,.5);color:#fff;font-size:11.5px;font-weight:700;padding:6px 14px;cursor:pointer;font-family:inherit;backdrop-filter:blur(4px)}
 .pbot .pname{color:#fff;font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pbot .psub{color:#c9d3e2;font-size:11.5px;margin:3px 0 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pbot .epcap{margin:0 0 10px}
@@ -204,15 +197,6 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
           <button data-a="next">下一集</button>
           <button data-a="fs">全屏观看</button>
         </div>
-        <div class="pacts" id="pActs">
-          <button id="actFav" aria-label="收藏"><svg viewBox="0 0 24 24"><path d="M12 4l2.6 5.3 5.9.8-4.2 4.1 1 5.8L12 17.3 6.7 20l1-5.8L3.5 10l5.9-.8z"/></svg></button>
-          <span id="favCnt">0</span>
-          <button id="actLike" aria-label="点赞"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9.2A3.9 3.9 0 0112 8a3.9 3.9 0 017 2.8C19 15.6 12 20 12 20z"/></svg></button>
-          <span id="likeCnt">0</span>
-          <button id="actShare" aria-label="分享"><svg viewBox="0 0 24 24"><path d="M4 12v7h16v-7"/><path d="M12 16V4"/><path d="M8 7l4-3 4 3"/></svg></button>
-          <span>分享</span>
-        </div>
-        <button class="pfull" id="pFull">全屏观看</button>
         <div class="pbot">
           <div class="pname" id="pName"></div>
           <div class="psub" id="pSub"></div>
@@ -223,6 +207,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
             <span id="pTime">0:00 / 0:00</span>
           </div>
         </div>
+        <button class="pfull" id="pFull">全屏观看</button>
         <div class="hint" id="hint"></div>
       </div>
       <div class="epsPanel" id="epsPanel" hidden>
@@ -454,7 +439,6 @@ async function playEpisode(i, dir, seekTo){
   $('#pSub').textContent = epNo + ' · 全 ' + eps.length + ' 集';
   $('#pEpNo').textContent = epNo;
   const cap0=$('#epCap'); if(cap0) cap0.textContent = '选集 · 共 ' + eps.length + ' 集';
-  if(typeof window.__paintActs==='function') window.__paintActs();
   const tk = ++playToken;
   try{
     const d = await getJ(`${API}/play?id=${encodeURIComponent(ep.id)}&q=compat`);
@@ -499,43 +483,18 @@ function closePlayer(){
     else if(a==='fs') goFull();
   });
 })();
-/* 全屏观看 */
+
+/* 全屏观看：真全屏（原生 WebView 用 onShowCustomView 铺满；浏览器用 Fullscreen API） */
 function goFull(){
   const el=$('#video');
   try{
-    if(el.requestFullscreen) el.requestFullscreen(); else if(el.webkitEnterFullscreen) el.webkitEnterFullscreen();
+    if(el.webkitEnterFullscreen){ el.webkitEnterFullscreen(); return; }   /* 安卓 WebView / iOS：原生视频全屏，带系统控件 */
+    if(el.requestFullscreen){ el.requestFullscreen().catch(()=>{}); return; }
+    if($('#pWrap').requestFullscreen){ $('#pWrap').requestFullscreen().catch(()=>{}); return; }
+    toast('当前环境不支持全屏');
   }catch(e){ toast('当前环境不支持全屏'); }
 }
-$('#pFull').onclick=(e)=>{ e.stopPropagation(); goFull(); };
-/* 右侧动作列：收藏 / 点赞 / 分享（本地记录） */
-(function(){
-  const favKey='hh-drama-fav', likeKey='hh-drama-like';
-  function load(k){ try{ return JSON.parse(localStorage.getItem(k)||'{}')||{}; }catch(e){ return {}; } }
-  function save(k,o){ try{ localStorage.setItem(k, JSON.stringify(o)); }catch(e){} }
-  function paint(){
-    const id=(detail&&detail.id)||'';
-    const fav=load(favKey), like=load(likeKey);
-    const fc=Number(fav.count||0) + (fav[id]?0:0);
-    $('#actFav').classList.toggle('on', !!fav[id]);
-    $('#favCnt').textContent = String(Number(fav.cnt||0));
-    $('#actLike').classList.toggle('on', !!like[id]);
-    $('#likeCnt').textContent = String(Number(like.cnt||0));
-  }
-  window.__paintActs = paint;
-  $('#actFav').onclick=(e)=>{ e.stopPropagation(); const id=(detail&&detail.id)||''; const o=load(favKey);
-    if(o[id]){ delete o[id]; o.cnt=Math.max(0, Number(o.cnt||0)-1); } else { o[id]=1; o.cnt=Number(o.cnt||0)+1; }
-    save(favKey,o); paint(); toast(o[id]?'已收藏':'已取消收藏'); };
-  $('#actLike').onclick=(e)=>{ e.stopPropagation(); const id=(detail&&detail.id)||''; const o=load(likeKey);
-    if(o[id]){ delete o[id]; o.cnt=Math.max(0, Number(o.cnt||0)-1); } else { o[id]=1; o.cnt=Number(o.cnt||0)+1; }
-    save(likeKey,o); paint(); };
-  $('#actShare').onclick=async (e)=>{ e.stopPropagation();
-    const t=(detail&&detail.title)||'短剧';
-    try{ if(navigator.share){ await navigator.share({title:t, text:t}); return; } }catch(err){}
-    try{ await navigator.clipboard.writeText(location.href); toast('链接已复制'); }catch(err){ toast('分享失败'); }
-  };
-  paint();
-})();
-
+$('#pFull').onclick = (e)=>{ e.stopPropagation(); goFull(); };
 $('#btnClose').onclick = ()=>{ closePlayer(); closeDetail(); };
 { const _bn=$('#btnNext'); if(_bn) _bn.onclick = (e)=>{ e.stopPropagation(); playEpisode(epIdx+1); }; }   /* 下一集已移进 ⋮ 菜单 */
 let _recT=0;
