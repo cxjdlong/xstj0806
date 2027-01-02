@@ -1252,5 +1252,14 @@ document.addEventListener('click', function(e){
   location.replace(h);
 }, true);
 </script>
+<script>
+/* 记录横向滑动手势时间戳：安卓返回键判断是「侧滑」还是「按键」，侧滑在根界面不提示退出 */
+(function(){
+  let x0=0,y0=0,t0=0;
+  document.addEventListener('touchstart',e=>{ if(e.touches.length!==1) return; x0=e.touches[0].clientX; y0=e.touches[0].clientY; t0=Date.now(); }, {passive:true, capture:true});
+  document.addEventListener('touchend',e=>{ const t=e.changedTouches[0]; if(!t) return; const dx=t.clientX-x0, dy=t.clientY-y0;
+    if(Date.now()-t0<800 && Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy)*1.2){ try{ window.__swipeTs=Date.now(); }catch(err){} } }, {passive:true, capture:true});
+})();
+</script>
 </body>
 </html>

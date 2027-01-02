@@ -505,12 +505,13 @@ public class MainActivity extends Activity {
                 "(function(){var f=document.getElementById('pg');var w=(f&&f.contentWindow)?f.contentWindow:window;" +
                 "var p='';try{p=(w.location.pathname.split('/').pop()||'index.html');}catch(e){p='index.html';}" +
                 "if(p!=='index.html'){ try{ if(typeof w.pageSwipeBack==='function') w.pageSwipeBack(120); }catch(e){} return 'stay'; }" +
+                "try{ if(w.__swipeTs && (Date.now()-w.__swipeTs)<1500) return 'swipe'; }catch(e){}" +
                 "return 'root';})()",
                 new android.webkit.ValueCallback<String>() {
                     @Override
                     public void onReceiveValue(String v) {
                         String s = v == null ? "" : v.replace("\"", "");
-                        if ("stay".equals(s)) return;
+                        if ("stay".equals(s) || "swipe".equals(s)) return;   /* 侧滑手势：静默，不提示退出 */
                         long now = System.currentTimeMillis();
                         if (now - lastBackTs < 2000) {
                             finish();

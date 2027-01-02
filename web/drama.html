@@ -55,6 +55,30 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .ep{border:0;border-radius:10px;background:#fff;box-shadow:0 2px 8px rgba(28,52,97,.05);font-size:11.5px;font-weight:600;
   color:#3b4759;padding:9px 2px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ep.on{background:linear-gradient(150deg,#4f9bff,#2563eb);color:#fff}
+/* 播放器（内嵌，红果式） */
+.pstage{flex:none;background:#000;display:flex;flex-direction:column;position:relative;z-index:5}
+.pwrap{position:relative;height:42vh;flex:none;background:#000;transition:height .22s ease}
+.pstage.sel .pwrap{height:25vh}
+.pwrap video{width:100%;height:100%;object-fit:contain;background:#000;display:block}
+.pback,.pnext{position:absolute;top:10px;border:0;background:rgba(0,0,0,.45);color:#fff;height:32px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-family:inherit;z-index:3}
+.pback{left:10px;width:32px;border-radius:50%;font-size:20px;line-height:1}
+.pnext{right:10px;border-radius:999px;padding:0 12px;font-size:12px;font-weight:700}
+.pctl{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:8px;padding:8px 10px;
+  background:linear-gradient(0deg,rgba(0,0,0,.62),rgba(0,0,0,0));color:#fff;z-index:3}
+.pctl button{border:0;background:transparent;color:#fff;font-size:13px;width:24px;height:24px;cursor:pointer;font-family:inherit;padding:0}
+.pctl input[type=range]{flex:1;min-width:0;accent-color:#4f9bff;height:16px}
+.pctl #pTime{font-size:10.5px;opacity:.92;white-space:nowrap}
+.pstage .hint{bottom:44px}
+.epsPanel{flex:1;min-height:0;background:#0f131a;display:flex;flex-direction:column;overflow:hidden}
+.epsPanel[hidden]{display:none}
+.epsPanel .esh{display:flex;align-items:center;gap:8px;padding:10px 12px 4px;flex:none}
+.epsPanel .esh b{color:#fff;font-size:13px;font-weight:700;margin-right:auto}
+.epsPanel .eshcnt{color:#8b95a6;font-size:11px}
+.epsPanel .eshx{border:0;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font-size:11.5px;padding:5px 11px;font-weight:700;cursor:pointer;font-family:inherit}
+.epsPanel .epgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:6px 12px 16px;overflow-y:auto;flex:1;align-content:start}
+.epsPanel .eg{border:0;border-radius:10px;background:rgba(255,255,255,.10);color:#cfd6e2;font-size:11.5px;font-weight:600;
+  padding:9px 2px;cursor:pointer;font-family:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.epsPanel .eg.on{background:#4f9bff;color:#fff;font-weight:700}
 /* 播放器 */
 .player{position:absolute;inset:0;background:#000;z-index:50;display:flex;flex-direction:column}
 .player[hidden]{display:none}
@@ -121,8 +145,28 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       <div class="empty" id="dmore" hidden>上拉加载更多</div></div>
   </div>
 
-  <!-- 详情 -->
+  <!-- 详情（红果式：上方播放器 + 下方选集/介绍；点播放器→上方缩小+下方展开选集，选完→收起+播放器变大） -->
   <div class="view" id="viewDetail" hidden>
+    <div class="pstage" id="pStage">
+      <div class="pwrap" id="pWrap">
+        <video id="video" playsinline webkit-playsinline preload="metadata"></video>
+        <button class="pback" id="btnClose" aria-label="返回">‹</button>
+        <button class="pnext" id="btnNext" aria-label="下一集">下集 ›</button>
+        <div class="pctl" id="pCtl">
+          <button id="pPlay" aria-label="播放/暂停">▶</button>
+          <input type="range" id="pSeek" min="0" max="1000" value="0" step="1">
+          <span id="pTime">0:00 / 0:00</span>
+        </div>
+        <div class="hint" id="hint"></div>
+      </div>
+      <div class="epsPanel" id="epsPanel" hidden>
+        <div class="esh">
+          <b id="eshTitle">选集</b><span class="eshcnt" id="eshCnt"></span>
+          <button class="eshx" id="eshClose">收起</button>
+        </div>
+        <div class="epgrid" id="epGrid"></div>
+      </div>
+    </div>
     <div class="scroll" id="detailScroll">
       <div class="dhead">
         <div class="big" id="dCover"></div>
@@ -131,27 +175,6 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       <div class="ddesc" id="dDesc"></div>
       <div class="sect" id="dEps">选集</div>
       <div class="eps" id="eps"></div>
-    </div>
-  </div>
-
-  <!-- 播放器 -->
-  <div class="player" id="player" hidden>
-    <div class="pbar">
-      <button class="bk" id="btnClose" aria-label="返回">‹</button>
-      <div class="tt" id="pTitle"></div>
-      <button class="bk" id="btnEps" aria-label="选集" style="width:auto;padding:0 10px;font-size:12px;font-weight:700">选集</button>
-      <button class="bk" id="btnNext" aria-label="下一集">›</button>
-    </div>
-    <video id="video" playsinline controls preload="metadata"></video>
-    <div class="peps" id="peps"></div>
-    <div class="hint" id="hint"></div>
-    <div class="epsheet" id="epsheet" hidden>
-      <div class="esh">
-        <b id="eshTitle">选集</b>
-        <span class="eshcnt" id="eshCnt"></span>
-        <button class="eshx" id="eshClose" aria-label="关闭">×</button>
-      </div>
-      <div class="epgrid" id="epGrid"></div>
     </div>
   </div>
 
@@ -234,7 +257,7 @@ function saveRec(ep, t){
   }catch(e){}
 }
 async function startDrama(id){
-  $('#viewList').hidden = true; $('#viewDetail').hidden = true; $('#topHome').style.display = 'none';
+  $('#viewList').hidden = true; $('#viewDetail').hidden = false; $('#topHome').style.display = 'none';
   try{
     const d = await getJ(`${API}/detail?id=${encodeURIComponent(id)}`);
     detail = d;
@@ -270,7 +293,7 @@ $('#kw').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.target.blur(); 
 async function openDetail(id){
   $('#viewList').hidden = true; $('#viewDetail').hidden = false; $('#topHome').style.display='none'; $('#mSeg').style.display='none';
   $('#dTitle').textContent='加载中…'; $('#dMeta').textContent=''; $('#dTags').innerHTML=''; $('#dDesc').textContent=''; $('#eps').innerHTML='';
-  $('#detailScroll').scrollTop = 0;
+  $('#detailScroll').scrollTop = 0; try{ epsMode(false); }catch(e){}
   try{
     const d = await getJ(`${API}/detail?id=${encodeURIComponent(id)}`);
     detail = d;
@@ -285,38 +308,56 @@ async function openDetail(id){
   }catch(e){ $('#dTitle').textContent='加载失败'; toast('加载失败：'+e.message); }
 }
 function closeDetail(){
+  try{ closePlayer(); }catch(e){}
   $('#viewDetail').hidden = true; $('#viewList').hidden = false; $('#topHome').style.display='flex'; $('#mSeg').style.display='';
 }
 $('#eps').addEventListener('click', e=>{
   const b = e.target.closest('.ep'); if(b) playEpisode(Number(b.dataset.i));
 });
 
-/* ---------- 播放 ---------- */
-function renderPeps(){
-  const eps = (detail && detail.episodes) || [];
-  const box=$('#peps'); if(!box) return;
-  box.innerHTML = eps.map((ep,i)=>`<button class="pep${i===epIdx?' on':''}" data-i="${i}">${esc(ep.name||('第'+(i+1)+'集'))}</button>`).join('');
-  setTimeout(()=>{ const on=$('#peps .pep.on'); if(on) try{ on.scrollIntoView({inline:'center',block:'nearest'}); }catch(e){} }, 30);
+/* ---------- 播放（内嵌，红果短剧式：点播放器→上方缩小+下方选集；选完→收起+放大） ---------- */
+function fmtT(t){ t=Math.max(0, Math.floor(t||0)); const m=Math.floor(t/60), ss=t%60; return m+':'+String(ss).padStart(2,'0'); }
+function epsMode(on){
+  const st=$('#pStage'); if(!st) return;
+  st.classList.toggle('sel', !!on);
+  $('#epsPanel').hidden = !on;
+  if(on){
+    const eps=(detail&&detail.episodes)||[];
+    if(!eps.length){ toast('还没有剧集'); return; }
+    $('#eshTitle').textContent=(detail&&detail.title)||'选集';
+    $('#eshCnt').textContent='共 '+eps.length+' 集';
+    $('#epGrid').innerHTML=eps.map((ep,i)=>`<button class="eg${i===epIdx?' on':''}" data-i="${i}">${esc(ep.name||('第'+(i+1)+'集'))}</button>`).join('');
+    setTimeout(()=>{ const on2=$('#epGrid .eg.on'); if(on2) try{ on2.scrollIntoView({block:'center'}); }catch(e){} }, 30);
+  }
 }
-$('#peps').addEventListener('click', e=>{ const b=e.target.closest('.pep'); if(b) playEpisode(Number(b.dataset.i)); });
-
-/* 选集面板（集数多时好找：网格 + 滚动 + 当前集高亮） */
-function openEps(){
-  const eps=(detail&&detail.episodes)||[];
-  if(!eps.length){ toast('还没有剧集'); return; }
-  $('#eshTitle').textContent=(detail.title||'选集');
-  $('#eshCnt').textContent='共 '+eps.length+' 集';
-  $('#epGrid').innerHTML=eps.map((ep,i)=>`<button class="eg${i===epIdx?' on':''}" data-i="${i}">${esc(ep.name||('第'+(i+1)+'集'))}</button>`).join('');
-  $('#epsheet').hidden=false;
-  setTimeout(()=>{ const on=$('#epGrid .eg.on'); if(on) try{ on.scrollIntoView({block:'center'}); }catch(e){} }, 30);
-}
-$('#btnEps').onclick=openEps;
-$('#eshClose').onclick=()=>{ $('#epsheet').hidden=true; };
+$('#eshClose').onclick = ()=>epsMode(false);
 $('#epGrid').addEventListener('click', e=>{
   const b=e.target.closest('.eg'); if(!b) return;
-  $('#epsheet').hidden=true;
+  epsMode(false);
   playEpisode(Number(b.dataset.i));
 });
+/* 点播放画面（非控件）→ 切换「上方缩小 + 下方选集」/「选集收起 + 播放器变大」 */
+$('#pWrap').addEventListener('click', e=>{
+  if(e.target.closest('#pCtl')||e.target.closest('#btnClose')||e.target.closest('#btnNext')) return;
+  epsMode(!$('#pStage').classList.contains('sel'));
+});
+(function(){
+  const v=$('#video');
+  $('#pPlay').onclick = e=>{ e.stopPropagation(); if(v.paused) v.play().catch(()=>{}); else v.pause(); };
+  v.addEventListener('play', ()=>{ $('#pPlay').textContent='❚❚'; });
+  v.addEventListener('pause', ()=>{ $('#pPlay').textContent='▶'; });
+  v.addEventListener('ended', ()=>playEpisode(epIdx+1));
+  v.addEventListener('timeupdate', ()=>{
+    try{
+      const dur=v.duration||0;
+      if(dur>0) $('#pSeek').value = String(Math.round(v.currentTime/dur*1000));
+      $('#pTime').textContent = fmtT(v.currentTime)+' / '+fmtT(dur);
+    }catch(e){}
+  });
+  $('#pSeek').addEventListener('input', ()=>{
+    try{ const dur=v.duration||0; if(dur>0) v.currentTime = dur * (Number($('#pSeek').value)/1000); }catch(e){}
+  });
+})();
 
 async function playEpisode(i, dir, seekTo){
   if(!detail) return;
@@ -324,12 +365,10 @@ async function playEpisode(i, dir, seekTo){
   if(i<0 || i>=eps.length){ toast('没有更多了'); return; }
   epIdx = i;
   [...$('#eps').children].forEach((b,k)=>b.classList.toggle('on', k===i));
-  renderPeps();
   saveRec(i, 0);
   const ep = eps[i];
-  $('#player').hidden = false;
   if (window.parent !== window) window.parent.postMessage({ type: 'hh-stop' }, '*');
-  $('#pTitle').textContent = `${detail.title||''} · ${ep.name||('第'+(i+1)+'集')}`;
+  hint((detail.title||'')+' · '+(ep.name||('第'+(i+1)+'集')));
   const tk = ++playToken;
   try{
     const d = await getJ(`${API}/play?id=${encodeURIComponent(ep.id)}&q=compat`);
@@ -349,17 +388,14 @@ async function playEpisode(i, dir, seekTo){
   }catch(e){ toast('播放失败：'+e.message); }
 }
 function closePlayer(){
-  const es=$('#epsheet'); if(es) es.hidden=true;
+  epsMode(false);
   const v=$('#video');
   try{ if(v.currentTime>2) saveRec(epIdx, v.currentTime); }catch(e){}
   playToken++;
-  $('#player').hidden = true;
   try{ v.pause(); v.removeAttribute('src'); v.load(); }catch(e){}
-  if($('#viewDetail').hidden){ $('#viewList').hidden = false; $('#topHome').style.display = 'flex'; }
 }
-$('#btnClose').onclick = closePlayer;
-$('#btnNext').onclick = ()=>playEpisode(epIdx+1);
-$('#video').addEventListener('ended', ()=>playEpisode(epIdx+1));
+$('#btnClose').onclick = ()=>{ closePlayer(); closeDetail(); };
+$('#btnNext').onclick = (e)=>{ e.stopPropagation(); playEpisode(epIdx+1); };
 let _recT=0;
 $('#video').addEventListener('timeupdate', ()=>{
   const v=$('#video'); const now=Date.now();
@@ -389,7 +425,7 @@ $('#video').addEventListener('timeupdate', ()=>{
       '.swhint.on{opacity:1;transform:translate(-50%,0)}';
     document.head.appendChild(s);
   }
-  function canBack(){ return !$('#player').hidden || !$('#viewDetail').hidden; }
+  function canBack(){ return !$('#viewDetail').hidden; }
   document.addEventListener('touchstart', e=>{
     if(e.touches.length!==1) return;
     down=true; x0=e.touches[0].clientX; y0=e.touches[0].clientY; t0=Date.now();
@@ -406,11 +442,11 @@ $('#video').addEventListener('timeupdate', ()=>{
     hideBack();
     if(Date.now()-t0>800) return;
     if(dx>th && dx>ady*1.2){
-      if(!$('#player').hidden){ closePlayer(); return; }
+  
       if(!$('#viewDetail').hidden){ closeDetail(); return; }
       return;
     }
-    if(ady>th && ady>adx*1.2 && !$('#player').hidden){
+    if(ady>th && ady>adx*1.2 && !$('#viewDetail').hidden){
       if(dy<0){ hint('下一集'); playEpisode(epIdx+1); }
       else { hint('上一集'); playEpisode(epIdx-1); }
     }
@@ -420,8 +456,7 @@ $('#video').addEventListener('timeupdate', ()=>{
 
 /* ---------- 安卓返回键 / 侧滑：只在板块内返回，根界面不退出 App ---------- */
 function pageSwipeBack(){
-  try{ if($('#epsheet') && !$('#epsheet').hidden){ $('#epsheet').hidden = true; return true; } }catch(e){}
-  if(!$('#player').hidden){ closePlayer(); return true; }
+  try{ if($('#pStage') && $('#pStage').classList.contains('sel')){ epsMode(false); return true; } }catch(e){}
   if(!$('#viewDetail').hidden){ closeDetail(); return true; }
   return false;
 }
@@ -476,6 +511,15 @@ document.addEventListener('click', function(e){
   e.preventDefault(); e.stopPropagation();
   location.replace(h);
 }, true);
+</script>
+<script>
+/* 记录横向滑动手势时间戳：安卓返回键判断是「侧滑」还是「按键」，侧滑在根界面不提示退出 */
+(function(){
+  let x0=0,y0=0,t0=0;
+  document.addEventListener('touchstart',e=>{ if(e.touches.length!==1) return; x0=e.touches[0].clientX; y0=e.touches[0].clientY; t0=Date.now(); }, {passive:true, capture:true});
+  document.addEventListener('touchend',e=>{ const t=e.changedTouches[0]; if(!t) return; const dx=t.clientX-x0, dy=t.clientY-y0;
+    if(Date.now()-t0<800 && Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy)*1.2){ try{ window.__swipeTs=Date.now(); }catch(err){} } }, {passive:true, capture:true});
+})();
 </script>
 </body>
 </html>
