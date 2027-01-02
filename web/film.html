@@ -161,6 +161,9 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .tab.ai .big{width:52px;height:52px;border-radius:50%;background:linear-gradient(150deg,#4f9bff,var(--accent2));
   display:flex;align-items:center;justify-content:center;color:#fff;font-size:17px;font-weight:800;
   box-shadow:0 10px 22px rgba(37,99,235,.40);margin-top:-22px;border:4px solid #fff}
+.pstage .hint{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);color:#fff;font-size:11px;
+  background:rgba(0,0,0,.55);padding:5px 12px;border-radius:999px;opacity:0;transition:.2s;pointer-events:none;z-index:4;white-space:nowrap}
+.pstage .hint.on{opacity:1}
 </style>
 </head>
 <body>
@@ -244,6 +247,9 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 const $ = s => document.querySelector(s);
 let toastTimer = null;
 function toast(t){ const el=$('#toast'); el.textContent=t; el.classList.add('on'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove('on'),1800); }
+let _hintTimer=null;
+function hint(t){ const el=$('#hint'); if(!el){ toast(t); return; } el.textContent=t; el.classList.add('on'); clearTimeout(_hintTimer); _hintTimer=setTimeout(()=>el.classList.remove('on'),1500); }
+
 function esc(s){ return String(s||'').replace(/[&<">]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 async function getJ(url){ const r=await fetch(url); const d=await r.json().catch(()=>({})); if(!d.ok) throw new Error(d.error||('HTTP '+r.status)); return d; }
 
@@ -376,7 +382,7 @@ $('#dEps').addEventListener('click', e=>{
   const b = e.target.closest('.ep'); if(!b) return;
   const i = Number(b.dataset.i); playEp(i);
 });
-$('#dBack').onclick = closeDetail;
+{ const _db=$('#dBack'); if(_db) _db.onclick = closeDetail; }   /* 旧详情返回条已并入播放页顶栏 */
 $('#dPlay').addEventListener('click', e=>{ playGuid(e.currentTarget.dataset.g, (detail && detail.title) || ''); });
 function closeDetail(){
   try{ closePlayer(); }catch(e){}
