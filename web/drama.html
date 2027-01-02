@@ -62,100 +62,63 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .ptop .pback{width:32px;height:32px;border-radius:50%;border:0;background:#f2f5fa;color:#1b2230;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;font-family:inherit;flex:none}
 .ptop .pepno{flex:1;text-align:center;color:#1b2230;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ptop .pmini{flex:none;border:0;height:30px;border-radius:999px;padding:0 11px;background:#f2f5fa;color:#3b4759;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}
-/* 播放器（白底页面 + 16:9 黑播放器） */
-.pstage{flex:1;min-height:0;display:flex;flex-direction:column;background:#fff;position:relative}
-.pwrap{position:relative;flex:none;background:#000;padding:8px 0;display:flex;flex-direction:column}
-.pstage.sel .pwrap{padding:6px 0}
-.pwrap video{width:100%;aspect-ratio:16/9;height:auto;object-fit:contain;background:#000;display:block}
-.pmenu{position:absolute;top:52px;right:10px;z-index:6;background:rgba(18,20,26,.94);border-radius:12px;padding:4px;display:flex;flex-direction:column;min-width:104px;box-shadow:0 10px 26px rgba(0,0,0,.4)}
+/* 播放页（红果式深色沉浸） */
+#viewDetail{position:relative;background:#0d0d10;color:#fff}
+.ptop{flex:none;display:flex;align-items:center;gap:10px;height:46px;padding:0 12px;background:#0d0d10;position:relative;z-index:4}
+.ptop .pback{width:30px;height:30px;border-radius:50%;border:0;background:transparent;color:#fff;font-size:22px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;font-family:inherit;flex:none}
+.ptop .pepno{color:#fff;font-size:14px;font-weight:700;white-space:nowrap}
+.ptop .pgrow{flex:1}
+.ptop .ptxt{flex:none;border:0;background:transparent;color:#e9edf4;font-size:12.5px;font-weight:700;padding:6px 4px;cursor:pointer;font-family:inherit}
+.pmenu{position:absolute;top:48px;right:10px;z-index:12;background:rgba(26,28,34,.96);border-radius:12px;padding:4px;display:flex;flex-direction:column;min-width:104px;box-shadow:0 10px 26px rgba(0,0,0,.45)}
 .pmenu[hidden]{display:none}
 .pmenu button{border:0;background:transparent;color:#e8edf5;font-size:12.5px;font-weight:600;padding:9px 12px;border-radius:9px;text-align:left;cursor:pointer;font-family:inherit}
 .pmenu button:active{background:rgba(255,255,255,.1)}
-.pbot{position:relative;flex:none;padding:8px 12px 10px;background:#0b0e13;z-index:3}
-.pfull{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:3;border:0;border-radius:999px;
-  background:rgba(0,0,0,.5);color:#fff;font-size:11.5px;font-weight:700;padding:6px 14px;cursor:pointer;font-family:inherit;backdrop-filter:blur(4px)}
+.pstage{flex:1;min-height:0;display:flex;flex-direction:column;background:#0d0d10;position:relative}
+.pwrap{flex:none;display:flex;align-items:center;justify-content:center;background:#000;margin-top:6px}
+.pwrap video{width:100%;aspect-ratio:16/9;height:auto;object-fit:contain;background:#000;display:block}
+.pwrap .hint{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);color:#fff;font-size:11px;
+  background:rgba(0,0,0,.55);padding:5px 12px;border-radius:999px;opacity:0;transition:.2s;pointer-events:none;z-index:4;white-space:nowrap}
+.pwrap .hint.on{opacity:1}
+.pfull{flex:none;align-self:center;margin:10px 0 0;border:0;border-radius:999px;background:rgba(255,255,255,.1);
+  color:#e9edf4;font-size:12px;font-weight:700;padding:7px 16px;cursor:pointer;font-family:inherit}
+.pbot{flex:none;padding:14px 12px 16px;background:#0d0d10}
 .pbot .pname{color:#fff;font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pbot .psub{color:#c9d3e2;font-size:11.5px;margin:3px 0 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pbot .epcap{margin:0 0 10px}
-.pbot .pctl{position:static;padding:0;background:none}
-.epcap{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;border:0;border-radius:999px;
-  background:rgba(255,255,255,.16);color:#fff;font-size:12.5px;font-weight:700;padding:9px 10px;cursor:pointer;font-family:inherit;backdrop-filter:blur(6px)}
-.epcap:after{content:'›';font-size:15px;font-weight:700;line-height:1}
-.epsPanel{flex:1;min-height:0;background:#0f131a;display:flex;flex-direction:column;overflow:hidden}
+.pbot .psub{color:#9aa5b6;font-size:11.5px;margin:4px 0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pbot .epbar{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;border-radius:12px;
+  background:#1b1f27;color:#fff;font-size:12.5px;font-weight:700;padding:11px 14px;cursor:pointer;font-family:inherit}
+.pbot .epbar:after{content:'⌃';font-size:14px;color:#9aa5b6}
+.pbot .pctl{display:flex;align-items:center;gap:8px;color:#fff;margin-top:10px}
+.pbot .pctl button{border:0;background:transparent;color:#fff;font-size:13px;width:24px;height:24px;cursor:pointer;font-family:inherit;padding:0}
+.pbot .pctl input[type=range]{flex:1;min-width:0;accent-color:#ff6a00;height:16px}
+.pbot .pctl #pTime{font-size:10.5px;opacity:.8;white-space:nowrap}
+/* 白底选集面板 */
+.epsPanel{position:absolute;left:0;right:0;bottom:0;top:26%;z-index:10;background:#fff;border-radius:18px 18px 0 0;
+  display:flex;flex-direction:column;overflow:hidden;box-shadow:0 -10px 30px rgba(0,0,0,.35)}
 .epsPanel[hidden]{display:none}
-.epsPanel .esh{display:flex;align-items:center;gap:8px;padding:10px 12px 4px;flex:none}
-.epsPanel .esh b{color:#fff;font-size:13px;font-weight:700;margin-right:auto}
-.epsPanel .eshcnt{color:#8b95a6;font-size:11px}
-.epsPanel .eshx{border:0;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font-size:11.5px;padding:5px 11px;font-weight:700;cursor:pointer;font-family:inherit}
-.epsPanel .etabs{display:flex;gap:14px;padding:2px 12px 4px;flex:none}
-.epsPanel .etab{border:0;background:transparent;color:#8b95a6;font-size:12.5px;font-weight:700;padding:4px 0;cursor:pointer;font-family:inherit;border-bottom:2px solid transparent}
-.epsPanel .etab.on{color:#fff;border-bottom-color:#4f9bff}
-.epsPanel .epgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding:6px 12px 16px;overflow-y:auto;flex:1;align-content:start}
-.epsPanel .eg{border:0;border-radius:10px;background:rgba(255,255,255,.10);color:#cfd6e2;font-size:11.5px;font-weight:600;
-  padding:9px 2px;cursor:pointer;font-family:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.epsPanel .eg.on{background:#4f9bff;color:#fff;font-weight:700}
-.epsPanel .einfo{flex:1;min-height:0;overflow-y:auto;padding:4px 14px 18px}
-.epsPanel .einfo .ddesc{color:#c9d3e2;font-size:12.5px;line-height:1.75}
-.pctl{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:8px;padding:8px 10px;
-  background:linear-gradient(0deg,rgba(0,0,0,.62),rgba(0,0,0,0));color:#fff;z-index:3}
-.pctl button{border:0;background:transparent;color:#fff;font-size:13px;width:24px;height:24px;cursor:pointer;font-family:inherit;padding:0}
-.pctl input[type=range]{flex:1;min-width:0;accent-color:#4f9bff;height:16px}
-.pctl #pTime{font-size:10.5px;opacity:.92;white-space:nowrap}
-.pwrap .hint{bottom:44px}
-.epsPanel{flex:1;min-height:0;background:#0f131a;display:flex;flex-direction:column;overflow:hidden}
-.epsPanel[hidden]{display:none}
-.epsPanel .esh{display:flex;align-items:center;gap:8px;padding:10px 12px 4px;flex:none}
-.epsPanel .esh b{color:#fff;font-size:13px;font-weight:700;margin-right:auto}
-.epsPanel .eshcnt{color:#8b95a6;font-size:11px}
-.epsPanel .eshx{border:0;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font-size:11.5px;padding:5px 11px;font-weight:700;cursor:pointer;font-family:inherit}
-.epsPanel .epgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:6px 12px 16px;overflow-y:auto;flex:1;align-content:start}
-.epsPanel .eg{border:0;border-radius:10px;background:rgba(255,255,255,.10);color:#cfd6e2;font-size:11.5px;font-weight:600;
-  padding:9px 2px;cursor:pointer;font-family:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.epsPanel .eg.on{background:#4f9bff;color:#fff;font-weight:700}
-/* 播放器 */
-.player{position:absolute;inset:0;background:#000;z-index:50;display:flex;flex-direction:column}
-.player[hidden]{display:none}
-.player video{flex:1;width:100%;background:#000;object-fit:contain}
-.player .pbar{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;padding:12px 12px;color:#fff;
-  background:linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,0));z-index:2}
-.player .pbar .bk{background:rgba(255,255,255,.18);color:#fff;box-shadow:none}
-.player .pbar .tt{font-size:13px;font-weight:700;min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.epsheet{position:absolute;left:0;right:0;bottom:0;max-height:62%;background:#0f131a;border-radius:18px 18px 0 0;
-  display:flex;flex-direction:column;z-index:6;box-shadow:0 -10px 30px rgba(0,0,0,.45)}
-.epsheet[hidden]{display:none}
-.esh{display:flex;align-items:center;gap:8px;padding:12px 14px 8px;flex:none}
-.esh b{color:#fff;font-size:13.5px;font-weight:700;margin-right:auto}
-.eshcnt{color:#8b97ab;font-size:11px}
-.eshx{width:26px;height:26px;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:15px;cursor:pointer}
-.epgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:4px 12px 18px;overflow-y:auto;scrollbar-width:none}
-.epgrid::-webkit-scrollbar{display:none}
-.epgrid .eg{border:0;border-radius:10px;padding:10px 4px;font-size:12px;font-weight:600;color:#cfd6e2;
-  background:rgba(255,255,255,.10);cursor:pointer;font-family:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.epgrid .eg.on{background:#4f9bff;color:#fff;font-weight:700}
-.player .peps{display:flex;gap:6px;overflow-x:auto;padding:8px 10px 12px;background:#0d1016;scrollbar-width:none;flex:none}
-.player .peps::-webkit-scrollbar{display:none}
-.player .pep{flex:none;border:0;border-radius:9px;padding:7px 11px;font-size:12px;font-weight:600;color:#cfd6e2;background:rgba(255,255,255,.12);cursor:pointer;font-family:inherit;white-space:nowrap}
-.player .pep.on{background:#4f9bff;color:#fff;font-weight:700}
-.player .hint{position:absolute;left:50%;bottom:72px;transform:translateX(-50%);color:#fff;font-size:11px;
-  background:rgba(0,0,0,.45);border-radius:999px;padding:5px 12px;opacity:0;transition:.2s;z-index:3;pointer-events:none}
-.player .hint.on{opacity:1}
-.toast{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);background:rgba(28,36,51,.86);color:#fff;
-  font-size:12px;padding:8px 14px;border-radius:999px;opacity:0;transition:.2s;z-index:60;pointer-events:none;white-space:nowrap}
-.toast.on{opacity:1}
-/* 底部导航 */
-.tabbar{position:absolute;left:0;right:0;bottom:0;height:70px;background:rgba(255,255,255,.94);
-  backdrop-filter:blur(14px);border-top:1px solid #eef1f6;display:grid;grid-template-columns:repeat(5,1fr);
-  align-items:center;padding:0 6px 6px;z-index:10}
-.tab{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10.5px;color:#a3acbb;cursor:pointer;text-decoration:none}
-.tab svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.tab.on{color:var(--accent2);font-weight:700}
-.tab.ai .big{width:52px;height:52px;border-radius:50%;background:linear-gradient(150deg,#4f9bff,var(--accent2));
-  display:flex;align-items:center;justify-content:center;color:#fff;font-size:17px;font-weight:800;
-  box-shadow:0 10px 22px rgba(37,99,235,.40);margin-top:-22px;border:4px solid #fff}
-/* 影视：短剧 / 飞牛影视 切换 */
-.mseg{display:flex;gap:6px;background:#eef2f8;border-radius:12px;padding:3px;flex:none;margin:0 2px 10px}
-.mseg .sg{flex:1;border:0;background:transparent;border-radius:10px;padding:7px 0;font-size:12.5px;font-weight:700;color:#6b7688;cursor:pointer;font-family:inherit}
-.mseg .sg.on{background:#fff;color:var(--accent2);box-shadow:0 2px 8px rgba(28,52,97,.08)}
+.epsPanel .epHandle{width:36px;height:4px;border-radius:99px;background:#e3e7ee;margin:8px auto 4px;flex:none}
+.epsPanel .eshHead{display:flex;align-items:center;gap:10px;padding:4px 14px 8px;flex:none}
+.epsPanel .eshCover{width:52px;height:70px;border-radius:10px;background:#eef2f7 center/cover no-repeat;flex:none;overflow:hidden}
+.epsPanel .eshCover img{width:100%;height:100%;object-fit:cover}
+.epsPanel .eshInfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.epsPanel .eshInfo b{color:#141b26;font-size:14.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.epsPanel .eshcnt{color:#8b95a6;font-size:11.5px}
+.epsPanel .eshx{flex:none;width:28px;height:28px;border:0;border-radius:50%;background:#f2f5fa;color:#79839a;font-size:13px;cursor:pointer;font-family:inherit}
+.epsPanel .etabs{display:flex;gap:18px;padding:2px 14px 0;flex:none}
+.epsPanel .etab{border:0;background:transparent;color:#8b95a6;font-size:13px;font-weight:700;padding:6px 0;cursor:pointer;font-family:inherit;border-bottom:2px solid transparent}
+.epsPanel .etab.on{color:#141b26;border-bottom-color:#ff6a00}
+.epsPanel .eranges{display:flex;gap:18px;padding:8px 14px 2px;overflow-x:auto;flex:none;scrollbar-width:none}
+.epsPanel .eranges::-webkit-scrollbar{display:none}
+.epsPanel .erange{flex:none;border:0;background:transparent;color:#8b95a6;font-size:12.5px;font-weight:700;padding:4px 0;cursor:pointer;font-family:inherit}
+.epsPanel .erange.on{color:#141b26}
+.epsPanel .epgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;padding:10px 14px 12px;overflow-y:auto;flex:1;align-content:start}
+.epsPanel .eg{border:0;border-radius:10px;background:#f5f6f9;color:#3b4759;font-size:12.5px;font-weight:700;
+  padding:12px 2px;cursor:pointer;font-family:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.epsPanel .eg.on{background:#fff2e6;color:#ff6a00}
+.epsPanel .einfo{flex:1;min-height:0;overflow-y:auto;padding:6px 14px 12px}
+.epsPanel .einfo .ddesc{color:#4b5768;font-size:12.5px;line-height:1.75}
+.epsPanel .efoot{flex:none;padding:8px 14px 14px;border-top:1px solid #f0f2f6}
+.epsPanel .favBtn{width:100%;border:0;border-radius:12px;background:#ff6a00;color:#fff;font-size:13.5px;font-weight:800;padding:12px;cursor:pointer;font-family:inherit}
+.epsPanel .favBtn.on{background:#fff2e6;color:#ff6a00}
 .dextra{flex:1;min-height:0;overflow-y:auto;background:#fff;padding:8px 12px 16px}
 .dextra .sect{font-size:12.5px;font-weight:700;color:#3b4759;padding:2px 2px 8px}
 .dextra .eps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding:0 0 10px}
@@ -185,49 +148,54 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       <div class="empty" id="dmore" hidden>上拉加载更多</div></div>
   </div>
 
-  <!-- 详情/播放（红果式：全屏竖向播放器 + 底部片名/第N集/选集胶囊；点选集→上方缩小+下方集数面板） -->
-  <div class="view" id="viewDetail" hidden>
-        <div class="ptop">
-          <button class="pback" id="btnClose" aria-label="返回">‹</button>
-          <span class="pepno" id="pEpNo"></span>
-          <button class="pmini" id="btnRate" aria-label="倍速">1.0x</button>
-          <button class="pmini" id="btnMore" aria-label="更多">⋮</button>
-        </div>
-
-        <div class="pmenu" id="pMenu" hidden>
-          <button data-a="eps">选集</button>
-          <button data-a="info">简介</button>
-          <button data-a="next">下一集</button>
-          <button data-a="fs">全屏观看</button>
-        </div>
-
+  <!-- 播放页（红果式：深色沉浸 + 视频下方全屏观看 + 白底选集面板） -->
+  <div class="view dark" id="viewDetail" hidden>
+    <div class="ptop">
+      <button class="pback" id="btnClose" aria-label="返回">‹</button>
+      <span class="pepno" id="pEpNo"></span>
+      <span class="pgrow"></span>
+      <button class="ptxt" id="btnRate" aria-label="倍速">倍速</button>
+      <button class="ptxt" id="btnMore" aria-label="更多">⋮</button>
+    </div>
+    <div class="pmenu" id="pMenu" hidden>
+      <button data-a="eps">选集</button>
+      <button data-a="info">简介</button>
+      <button data-a="next">下一集</button>
+      <button data-a="fs">全屏观看</button>
+    </div>
     <div class="pstage" id="pStage">
       <div class="pwrap" id="pWrap">
         <video id="video" playsinline webkit-playsinline preload="metadata"></video>
-        <button class="pfull" id="pFull">全屏观看</button>
         <div class="hint" id="hint"></div>
       </div>
-      <div class="epsPanel" id="epsPanel" hidden>
-        <div class="esh">
-          <b id="eshTitle">选集</b><span class="eshcnt" id="eshCnt"></span>
-          <button class="eshx" id="eshClose">收起</button>
-        </div>
-        <div class="etabs"><button class="etab on" data-t="ep">选集</button><button class="etab" data-t="info">简介</button></div>
-        <div class="epgrid" id="epGrid"></div>
-        <div class="einfo" id="eInfo" hidden><div class="ddesc" id="dDesc"></div></div>
-      </div>
-        <div class="pbot">
+      <button class="pfull" id="pFull">全屏观看</button>
+      <div class="pbot">
         <div class="pname" id="pName"></div>
         <div class="psub" id="pSub"></div>
-        <button class="epcap" id="epCap">选集</button>
+        <button class="epbar" id="epCap">选集</button>
         <div class="pctl" id="pCtl">
           <button id="pPlay" aria-label="播放/暂停">▶</button>
           <input type="range" id="pSeek" min="0" max="1000" value="0" step="1">
           <span id="pTime">0:00 / 0:00</span>
         </div>
+      </div>
     </div>
-    <!-- 白色区域：选集网格（数据容器） -->
-    <div class="dextra" id="dExtra">
+    <!-- 白底选集面板（红果 sheet） -->
+    <div class="epsPanel" id="epsPanel" hidden>
+      <div class="epHandle"></div>
+      <div class="eshHead">
+        <div class="eshCover" id="eshCover"></div>
+        <div class="eshInfo"><b id="eshTitle"></b><span class="eshcnt" id="eshCnt"></span></div>
+        <button class="eshx" id="eshClose" aria-label="关闭">✕</button>
+      </div>
+      <div class="etabs"><button class="etab on" data-t="ep">选集</button><button class="etab" data-t="info">简介</button></div>
+      <div class="eranges" id="epRanges"></div>
+      <div class="epgrid" id="epGrid"></div>
+      <div class="einfo" id="eInfo" hidden><div class="ddesc" id="dDesc"></div></div>
+      <div class="efoot"><button class="favBtn" id="actFav">☆ 收藏</button></div>
+    </div>
+    <!-- 数据容器（不显示） -->
+    <div style="display:none">
       <div class="dhead"><div class="big" id="dCover"></div>
         <div class="info"><h2 id="dTitle"></h2><div class="meta" id="dMeta"></div><div class="tags" id="dTags"></div></div></div>
       <div class="sect" id="dEps"></div>
@@ -306,11 +274,25 @@ $('#dgrid').addEventListener('click', e=>{
 
 /* ---------- 点击直接播放：有播放记录接着上次，没有就第一集 ---------- */
 const REC_KEY = 'hh-drama-last';
-function getRec(){ try{ return JSON.parse(localStorage.getItem(REC_KEY) || 'null'); }catch(e){ return null; } }
+/* 观看记录：按剧 id 存（每部剧各自记住第几集/进度）；旧版单条记录自动兼容 */
+function getRecMap(){
+  let v=null; try{ v=JSON.parse(localStorage.getItem(REC_KEY) || 'null'); }catch(e){ return {}; }
+  if(!v) return {};
+  if(typeof v.ep === 'number'){ const m={}; m[String(v.id)]=v; return m; }
+  return v;
+}
+function getRec(id){
+  const m=getRecMap();
+  if(id != null) return m[String(id)] || null;
+  const arr=Object.values(m).sort((a,b)=>(Number(b.updated)||0)-(Number(a.updated)||0));
+  return arr[0] || null;
+}
 function saveRec(ep, t){
   try{
     if(!detail) return;
-    localStorage.setItem(REC_KEY, JSON.stringify({ id: String(detail.id), ep: ep, t: Math.max(0, Math.round(t||0)), title: detail.title||'', updated: Date.now() }));
+    const m=getRecMap();
+    m[String(detail.id)] = { id: String(detail.id), ep: ep, t: Math.max(0, Math.round(t||0)), title: detail.title||'', updated: Date.now() };
+    localStorage.setItem(REC_KEY, JSON.stringify(m));
   }catch(e){}
 }
 async function startDrama(id){
@@ -330,9 +312,9 @@ async function startDrama(id){
     const cap=$('#epCap'); if(cap) cap.textContent='选集 · 共 '+eps.length+' 集';
     $('#eps').innerHTML = eps.map((ep,i)=>`<button class="ep" data-i="${i}">${esc(ep.name||('第'+(i+1)+'集'))}</button>`).join('');
 
-    const rec = getRec();
-    let i = 0, seek = 0;
-    if(rec && String(rec.id) === String(id) && typeof rec.ep === 'number' && rec.ep >= 0 && rec.ep < eps.length){
+    const rec = getRec(id);
+    let i = 0, seek = 0;   /* 没记录就从第 1 集开始 */
+    if(rec && typeof rec.ep === 'number' && rec.ep >= 0 && rec.ep < eps.length){
       i = rec.ep; seek = Number(rec.t) || 0;
     }
     await playEpisode(i, null, seek);
@@ -380,21 +362,59 @@ $('#eps').addEventListener('click', e=>{
 
 /* ---------- 播放（内嵌，红果短剧式：点播放器→上方缩小+下方选集；选完→收起+放大） ---------- */
 function fmtT(t){ t=Math.max(0, Math.floor(t||0)); const m=Math.floor(t/60), ss=t%60; return m+':'+String(ss).padStart(2,'0'); }
+/** 选集面板：红果白底 sheet（封面+剧名+集数 / 选集·简介 tab / 每30集一档 / 6列网格 / 底部收藏） */
+const EP_PAGE = 30;
+let epPageIdx = 0;
+function epsList(){ return (detail && detail.episodes) || []; }
+function renderEpGrid(){
+  const list = epsList();
+  const total = Math.ceil(list.length / EP_PAGE) || 1;
+  if(epPageIdx < 0) epPageIdx = 0;
+  if(epPageIdx >= total) epPageIdx = total - 1;
+  /* 分档条：1-30 / 31-60 … */
+  $('#epRanges').innerHTML = Array.from({length: total}, (_,k)=>{
+    const a = k*EP_PAGE + 1, b = Math.min(list.length, (k+1)*EP_PAGE);
+    return `<button class="erange${k===epPageIdx?' on':''}" data-p="${k}">${a}-${b}</button>`;
+  }).join('');
+  const from = epPageIdx*EP_PAGE, to = Math.min(list.length, from+EP_PAGE);
+  $('#epGrid').innerHTML = list.slice(from, to).map((ep,i)=>{
+    const idx = from + i;
+    return `<button class="eg${idx===epIdx?' on':''}" data-i="${idx}">${esc((ep.name||('第'+(idx+1)+'集')).replace(/^第\s*|\s*集$/g,''))}</button>`;
+  }).join('');
+}
+function paintFav(){
+  const id=(detail&&detail.id)||''; let fav={};
+  try{ fav=JSON.parse(localStorage.getItem('hh-drama-fav')||'{}')||{}; }catch(e){}
+  $('#actFav').classList.toggle('on', !!fav[id]);
+}
 function epsMode(on){
-  const st=$('#pStage'); if(!st) return;
-  st.classList.toggle('sel', !!on);
-  $('#epsPanel').hidden = !on;
+  const panel=$('#epsPanel');
+  const list=epsList();
+  if(on && !list.length){ toast('还没有剧集'); return; }
+  panel.hidden = !on;
   if(on){
-    const eps=(detail&&detail.episodes)||[];
-    if(!eps.length){ toast('还没有剧集'); return; }
-    $('#eshTitle').textContent=(detail&&detail.title)||'选集';
-    $('#eshCnt').textContent='共 '+eps.length+' 集';
-    const _t=document.querySelector('#epsPanel .etab'); if(_t) _t.click();
-    $('#epGrid').innerHTML=eps.map((ep,i)=>`<button class="eg${i===epIdx?' on':''}" data-i="${i}">${esc(ep.name||('第'+(i+1)+'集'))}</button>`).join('');
+    $('#eshTitle').textContent = (detail && detail.title) || '选集';
+    $('#eshCnt').textContent = '全 ' + list.length + ' 集';
+    const cov=$('#eshCover'); if(cov) cov.innerHTML = (detail && detail.cover) ? `<img src="${esc(detail.cover)}" onerror="this.remove()">` : '';
+    epPageIdx = Math.floor(Math.max(0, epIdx) / EP_PAGE);
+    renderEpGrid();
+    paintFav();
+    const t=document.querySelector('#epsPanel .etab'); if(t) t.click();
     setTimeout(()=>{ const on2=$('#epGrid .eg.on'); if(on2) try{ on2.scrollIntoView({block:'center'}); }catch(e){} }, 30);
   }
 }
+$('#epRanges').addEventListener('click', e=>{
+  const b=e.target.closest('.erange'); if(!b) return;
+  epPageIdx=Number(b.dataset.p)||0; renderEpGrid();
+});
 $('#eshClose').onclick = ()=>epsMode(false);
+$('#actFav').onclick = (e)=>{ e.stopPropagation();
+  const id=(detail&&detail.id)||''; let fav={};
+  try{ fav=JSON.parse(localStorage.getItem('hh-drama-fav')||'{}')||{}; }catch(err){}
+  if(fav[id]){ delete fav[id]; toast('已取消收藏'); } else { fav[id]=1; toast('已收藏'); }
+  try{ localStorage.setItem('hh-drama-fav', JSON.stringify(fav)); }catch(err){}
+  paintFav();
+};
 /* 面板内 tab：选集 / 简介 */
 document.querySelectorAll('#epsPanel .etab').forEach(b=>{
   b.onclick = ()=>{
