@@ -74,6 +74,8 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   background:linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,0));z-index:2}
 .player .pbar .bk{background:rgba(255,255,255,.18);color:#fff;box-shadow:none}
 .player .pbar .tt{font-size:13px;font-weight:700;min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.player.land{position:fixed;inset:auto;top:0;left:0;width:100vh;height:100vw;
+  transform:rotate(-90deg) translateX(-100vh);transform-origin:top left;z-index:200}
 .epsheet{position:absolute;left:0;right:0;bottom:0;max-height:62%;background:#0f131a;border-radius:18px 18px 0 0;
   display:flex;flex-direction:column;z-index:6;box-shadow:0 -10px 30px rgba(0,0,0,.45)}
 .epsheet[hidden]{display:none}
@@ -151,6 +153,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       <div class="tt" id="pTitle"></div>
       <button class="bk" id="btnEps" aria-label="选集" style="width:auto;padding:0 10px;font-size:12px;font-weight:700">选集</button>
       <button class="bk" id="btnNext" aria-label="下一集">›</button>
+      <button class="bk" id="btnRot" aria-label="横竖屏" style="width:auto;padding:0 10px;font-size:12px;font-weight:700">横屏</button>
     </div>
     <video id="video" playsinline controls preload="metadata"></video>
     <div class="peps" id="peps"></div>
@@ -380,12 +383,23 @@ $('#peps').addEventListener('click', e=>{
 });
 $('#video').addEventListener('ended', ()=>{ if(curEp >= 0 && curEp + 1 < curEps.length) playEp(curEp + 1); });
 $('#pBack').onclick = closePlayer;
+function setLandscape(on){
+  const pl = $('#player');
+  pl.classList.toggle('land', !!on);
+  const b = $('#btnRot'); if(b) b.textContent = on ? '竖屏' : '横屏';
+  try{
+    if(on){ if(screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(()=>{}); }
+    else { if(screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); }
+  }catch(e){}
+}
+$('#btnRot').onclick = ()=>{ setLandscape(!$('#player').classList.contains('land')); };
 function closePlayer(){
   const v = $('#video');
   try{ v.pause(); }catch(e){}
   destroyHls();
   v.removeAttribute('src'); try{ v.load(); }catch(e){}
   $('#epsheet').hidden = true;
+  setLandscape(false);
   $('#player').hidden = true;
 }
 
