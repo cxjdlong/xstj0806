@@ -293,6 +293,32 @@ export async function nasImport(username, items) {
   return { ok: true, queued, notFound, taskIds: [] }
 }
 
+/* 飞牛歌单里的一条曲目 → 一组归一化 key（兼容「歌名 - 歌手」写法） */
+function fnosTrackKeys(t) {
+  const title = String(t.title || '').trim()
+  const artists = ((t.artists || []).map(a => a.name || '').join(' ')).trim()
+  const i = title.lastIndexOf(' - ')
+  const base = i > 0 ? title.slice(0, i).trim() : title
+  const sing = i > 0 ? title.slice(i + 3).trim() : artists
+  const keys = new Set()
+  if (title) keys.add(norm2(title))
+  if (base) keys.add(norm2(base))
+  if (base || sing) { keys.add(norm2(base + sing)); keys.add(norm2(sing + base)) }
+  return keys
+}
+function fnosHasTrack(keys, name, singer) {
+  const nm = norm2(name), ns = norm2(singer || '')
+  if (!nm) return false
+  if (keys.has(nm)) return true
+  if (keys.has(norm2(String(name || '') + String(singer || '')))) return true
+  for (const k of keys) {
+    if (!k) continue
+    if (k === nm) return true
+    if (k.startsWith(nm) && (!ns || k.includes(ns))) return true
+  }
+  return false
+}
+
 /** 歌单 → 飞牛音乐歌单：曲库已有直接加；缺的后台下载，等飞牛扫到再自动加入 */
 export async function nasPlaylist(username, playlistName, items) {
   const name = String(playlistName || '我的收藏').trim()
@@ -307,7 +333,9 @@ export async function nasPlaylist(username, playlistName, items) {
     if (!target.guid) throw new Error('新建歌单失败')
   }
   let have = new Set()
-  try { (await fnosPlaylistTracks(tok, target.guid)).forEach(t => have.add(norm2(t.title))) } catch (e) {}
+  try {
+    (await fnosPlaylistTracks(tok, target.guid)).forEach(t => { fnosTrackKeys(t).forEach(k => have.add(k)) })
+  } catch (e) {}
 
   let added = 0
   let existing = 0
@@ -315,7 +343,7 @@ export async function nasPlaylist(username, playlistName, items) {
   const toAdd = []
   for (const it of items) {
     const nm = norm2(it.name)
-    if (have.has(nm)) { existing++; continue }
+    if (fnosHasTrack(have, it.name, it.singer)) { existing++; continue }
     let best = null
     try {
       best = pickFnos(await fnosSearchTracks(tok, [it.name, it.singer].filter(Boolean).join(' ')), it.name, it.singer)

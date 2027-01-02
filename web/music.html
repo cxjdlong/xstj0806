@@ -832,8 +832,9 @@ async function likeToPlaylist(song, silent){
       body:JSON.stringify({username:fUser, name:fPlName, items:[song]})}).then(r=>r.json());
     if(!r.ok) throw new Error(r.error||'失败');
     const st=getSync(); st.fav={guid:r.playlistGuid||'', name:r.playlistName||fPlName, at:Date.now()}; setSync(st);
-    if(!silent) toast('已进飞牛歌单「'+r.playlistName+'」：新增 '+r.added+' 首，已有 '+r.existing+' 首');
-    else if(r.downloading) toast('已加入飞牛歌单，后台下载中 '+r.downloading+' 首');
+    if(!r.added && !r.downloading && r.existing) toast('这首已在飞牛歌单「'+r.playlistName+'」里，没重复加');
+    else if(!silent) toast('已进飞牛歌单「'+r.playlistName+'」：新增 '+r.added+' 首，已有 '+r.existing+' 首');
+    else if(r.downloading) toast('已加入飞牛歌单「'+r.playlistName+'」，后台下载中 '+r.downloading+' 首');
     if(likedMode && favTab==='songs') renderSongs();
   }catch(e){
     if(!silent) toast('进歌单失败：'+(e.message||''));
