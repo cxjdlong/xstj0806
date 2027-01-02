@@ -500,9 +500,11 @@ public class MainActivity extends Activity {
         if (web == null) { super.onBackPressed(); return; }
         /* 侧滑/返回键：只在当前板块内部返回（交给页面 pageSwipeBack），不跨板块回首页；
            在首页根目录时：2 秒内再按一次退出 App */
+        /* 页面都在 shell.html 的 iframe(#pg) 里，得看 iframe 当前的路径，否则 shell 的 '/' 会被当成 index.html，任何板块侧滑都会退出 */
         web.evaluateJavascript(
-                "(function(){var p=(location.pathname.split('/').pop()||'index.html');" +
-                "if(p!=='index.html'){ try{ if(typeof pageSwipeBack==='function') pageSwipeBack(120); }catch(e){} return 'stay'; }" +
+                "(function(){var f=document.getElementById('pg');var w=(f&&f.contentWindow)?f.contentWindow:window;" +
+                "var p='';try{p=(w.location.pathname.split('/').pop()||'index.html');}catch(e){p='index.html';}" +
+                "if(p!=='index.html'){ try{ if(typeof w.pageSwipeBack==='function') w.pageSwipeBack(120); }catch(e){} return 'stay'; }" +
                 "return 'root';})()",
                 new android.webkit.ValueCallback<String>() {
                     @Override

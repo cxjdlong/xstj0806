@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>🐴 homeHub · 短剧</title>
+<title>🐴 homeHub · 影视</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{--txt:#1c2433;--sub:#8993a4;--line:#edf0f5;--card:#fff;--accent:#3b82f6;--accent2:#2563eb;--accent-soft:#e4eeff;
@@ -95,6 +95,10 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .tab.ai .big{width:52px;height:52px;border-radius:50%;background:linear-gradient(150deg,#4f9bff,var(--accent2));
   display:flex;align-items:center;justify-content:center;color:#fff;font-size:17px;font-weight:800;
   box-shadow:0 10px 22px rgba(37,99,235,.40);margin-top:-22px;border:4px solid #fff}
+/* 影视：短剧 / 飞牛影视 切换 */
+.mseg{display:flex;gap:6px;background:#eef2f8;border-radius:12px;padding:3px;flex:none;margin:0 2px 10px}
+.mseg .sg{flex:1;border:0;background:transparent;border-radius:10px;padding:7px 0;font-size:12.5px;font-weight:700;color:#6b7688;cursor:pointer;font-family:inherit}
+.mseg .sg.on{background:#fff;color:var(--accent2);box-shadow:0 2px 8px rgba(28,52,97,.08)}
 </style>
 </head>
 <body>
@@ -102,9 +106,11 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 
   <div class="topbar" id="topHome">
     <a class="bk" href="index.html" aria-label="返回首页"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></a>
-    <h1>短剧</h1>
+    <h1>影视</h1>
     <button class="tbt" id="btnRefresh" aria-label="刷新"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg></button>
   </div>
+
+  <div class="mseg" id="mSeg"><button class="sg on" data-k="drama">短剧</button><button class="sg" data-k="film">飞牛影视</button></div>
 
   <!-- 列表 -->
   <div class="view" id="viewList">
@@ -157,7 +163,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     <a class="tab" href="ledger.html"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 9h6M9 13h4"/></svg>记账</a>
     <a class="tab ai" href="memo.html"><div class="big">记</div></a>
     <a class="tab" href="music.html"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/></svg>音乐</a>
-    <a class="tab on" href="drama.html"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v14M16 5v14M3 9.5h5M3 14.5h5M16 9.5h5M16 14.5h5"/></svg>短剧</a>
+    <a class="tab on" href="drama.html"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v14M16 5v14M3 9.5h5M3 14.5h5M16 9.5h5M16 14.5h5"/></svg>影视</a>
   </div>
 </div>
 
@@ -262,7 +268,7 @@ $('#kw').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.target.blur(); 
 
 /* ---------- 详情 ---------- */
 async function openDetail(id){
-  $('#viewList').hidden = true; $('#viewDetail').hidden = false; $('#topHome').style.display='none';
+  $('#viewList').hidden = true; $('#viewDetail').hidden = false; $('#topHome').style.display='none'; $('#mSeg').style.display='none';
   $('#dTitle').textContent='加载中…'; $('#dMeta').textContent=''; $('#dTags').innerHTML=''; $('#dDesc').textContent=''; $('#eps').innerHTML='';
   $('#detailScroll').scrollTop = 0;
   try{
@@ -279,7 +285,7 @@ async function openDetail(id){
   }catch(e){ $('#dTitle').textContent='加载失败'; toast('加载失败：'+e.message); }
 }
 function closeDetail(){
-  $('#viewDetail').hidden = true; $('#viewList').hidden = false; $('#topHome').style.display='flex';
+  $('#viewDetail').hidden = true; $('#viewList').hidden = false; $('#topHome').style.display='flex'; $('#mSeg').style.display='';
 }
 $('#eps').addEventListener('click', e=>{
   const b = e.target.closest('.ep'); if(b) playEpisode(Number(b.dataset.i));
@@ -411,6 +417,19 @@ $('#video').addEventListener('timeupdate', ()=>{
   }, {passive:true});
   document.addEventListener('touchcancel', ()=>{ down=false; hideBack(); }, {passive:true});
 })();
+
+/* ---------- 安卓返回键 / 侧滑：只在板块内返回，根界面不退出 App ---------- */
+function pageSwipeBack(){
+  try{ if($('#epsheet') && !$('#epsheet').hidden){ $('#epsheet').hidden = true; return true; } }catch(e){}
+  if(!$('#player').hidden){ closePlayer(); return true; }
+  if(!$('#viewDetail').hidden){ closeDetail(); return true; }
+  return false;
+}
+
+/* ---------- 影视切换：短剧 / 飞牛影视（飞牛影视走手机版 film.html） ---------- */
+let mediaTab = 'drama';
+function setMediaTab(k){ mediaTab = (k === 'film') ? 'film' : 'drama'; }
+document.querySelectorAll('#mSeg .sg').forEach(b=>{ b.onclick = ()=>{ if(b.dataset.k === 'film') location.replace('film.html'); }; });
 
 /* ---------- 启动 ---------- */
 $('#btnRefresh').onclick = ()=>{ page=1; items=[]; $('#dgrid').innerHTML=''; loadList(); };

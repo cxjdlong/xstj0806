@@ -8,6 +8,7 @@ import { getLx } from './lx.mjs'
 import { getNas } from './nas.mjs'
 import { getWeather } from './weather.mjs'
 import { chengduTraffic } from './traffic.mjs'
+import { fnLibs, fnLibItems, fnDetail, fnEpisodes, fnPlay, fnContinue, fnRaw, fnHls, imgUrl } from './fnmedia.mjs'
 import { nasImport, nasPlaylist, nasTasks, nasRetryFailed, nasDismissFailed, nasLibrary, nasLibraryDelete, nasLibraryDups, nasLibraryDedup, nasLogin, nasPlaylists, nasPlaylistTracks, nasPlaylistDelete, nasResolveKey, nasResolveByName } from './music-nas.mjs'
 
 const DRAMA_BASE = process.env.DRAMA_BASE || 'http://192.168.10.10:19131'
@@ -227,6 +228,65 @@ async function handleApi(req, res, url) {
       let body = {}
       try { body = JSON.parse((await readBody(req)) || '{}') } catch (e) { return sendJson(res, 400, { ok: false, error: '参数错误' }) }
       return sendJson(res, 200, nasDismissFailed(body.username || ''))
+    }
+
+    /* ---------- 飞牛影视（手机版） ---------- */
+    if (p === '/api/film/libs') {
+      return sendJson(res, 200, { ok: true, list: await fnLibs() })
+    }
+    if (p === '/api/film/lib') {
+      const guid = url.searchParams.get('guid') || ''
+      const page = Math.max(1, Number(url.searchParams.get('page')) || 1)
+      const size = Math.min(100, Number(url.searchParams.get('size')) || 60)
+      if (!guid) return sendJson(res, 400, { ok: false, error: '缺少 guid' })
+      const d = await fnLibItems(guid, page, size)
+      return sendJson(res, 200, { ok: true, ...d, page })
+    }
+    if (p === '/api/film/item') {
+      const guid = url.searchParams.get('guid') || ''
+      if (!guid) return sendJson(res, 400, { ok: false, error: '缺少 guid' })
+      return sendJson(res, 200, { ok: true, ...(await fnDetail(guid)) })
+    }
+    if (p === '/api/film/eps') {
+      const guid = url.searchParams.get('guid') || ''
+      if (!guid) return sendJson(res, 400, { ok: false, error: '缺少 guid' })
+      return sendJson(res, 200, { ok: true, list: await fnEpisodes(guid) })
+    }
+    if (p === '/api/film/play') {
+      const guid = url.searchParams.get('guid') || ''
+      if (!guid) return sendJson(res, 400, { ok: false, error: '缺少 guid' })
+      const d = await fnPlay(guid)
+      return sendJson(res, 200, { ok: true, ...d, hls: '/api/film/hls?u=' + encodeURIComponent(d.link) })
+    }
+    if (p === '/api/film/continue') {
+      return sendJson(res, 200, { ok: true, list: await fnContinue() })
+    }
+    if (p === '/api/film/hls') {
+      const u = url.searchParams.get('u') || ''
+      if (!u.startsWith('/v/')) return sendJson(res, 400, { ok: false, error: 'bad u' })
+      const txt = await fnHls(u)
+      res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Content-Length': Buffer.byteLength(txt), 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' })
+      return res.end(txt)
+    }
+    if (p === '/api/film/raw' || p === '/api/film/img') {
+      let u = ''
+      if (p === '/api/film/img') {
+        const pp = url.searchParams.get('p') || ''
+        const w = url.searchParams.get('w') || '400'
+        if (!pp.startsWith('/')) return sendJson(res, 400, { ok: false, error: 'bad p' })
+        u = '/v/api/v1/sys/img' + pp + '?w=' + encodeURIComponent(w)
+      } else {
+        u = url.searchParams.get('u') || ''
+        if (!u.startsWith('/v/')) return sendJson(res, 400, { ok: false, error: 'bad u' })
+      }
+      const r = await fnRaw(u, req.headers.range)
+      const h = { 'Content-Type': r.headers.get('content-type') || 'application/octet-stream', 'Cache-Control': p === '/api/film/img' ? 'public, max-age=86400' : 'no-store', 'Access-Control-Allow-Origin': '*' }
+      for (const k of ['content-length', 'content-range', 'accept-ranges']) {
+        const v = r.headers.get(k); if (v) h[k] = v
+      }
+      res.writeHead(r.status, h)
+      if (r.body) { const { Readable: R2 } = await import('stream'); R2.fromWeb(r.body).pipe(res) } else res.end()
+      return
     }
 
     if (p.startsWith('/api/drama/')) {
